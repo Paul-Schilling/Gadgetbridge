@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.function.Consumer;
 
+import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLEDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.util.CheckSums;
 import nodomain.freeyourgadget.gadgetbridge.util.CryptoUtils;
 

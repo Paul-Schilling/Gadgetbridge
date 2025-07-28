@@ -431,7 +431,7 @@ public class WithingsSteelHRDeviceSupport extends AbstractBTLESingleDeviceSuppor
             }
 
             byte[] rawData = message.getRawData();
-            builder.writeChunkedData(characteristic, rawData, mtuSize - 4);
+            builder.writeChunked(characteristic.getUuid(), rawData);
             builder.queue();
         } catch (Exception e) {
             logger.warn("Could not send message because of " + e.getMessage());
