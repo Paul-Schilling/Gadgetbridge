@@ -140,6 +140,7 @@ android {
 
     sourceSets {
         main {
+            main.java.srcDirs += "build/generated/source/buildConfig"
             res.srcDirs += "build/generated/res/changelog"
         }
     }
