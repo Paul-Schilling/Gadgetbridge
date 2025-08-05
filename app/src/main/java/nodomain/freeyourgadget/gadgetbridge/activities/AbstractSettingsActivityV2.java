@@ -22,6 +22,7 @@ import android.view.MenuItem;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
+import androidx.core.app.NavUtils;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.Preference;
@@ -102,7 +103,7 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
         if (itemId == android.R.id.home) {
             // Simulate a back press, so that we don't actually exit the activity when
             // in a nested PreferenceScreen
-            this.onBackPressed();
+            NavUtils.navigateUpFromSameTask(this);
             return true;
         }
 
