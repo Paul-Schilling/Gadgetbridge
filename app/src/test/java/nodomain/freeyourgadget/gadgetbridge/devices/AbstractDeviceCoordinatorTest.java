@@ -137,6 +137,10 @@ public class AbstractDeviceCoordinatorTest extends TestBase {
             put("Fit1900", DeviceType.FITPRO);
             put("M6-4711", DeviceType.FITPRO);
             put("M4-4711", DeviceType.FITPRO);
+            put("Smart_Ring_01_02", DeviceType.COLMI_SR1);
+            put("Smart_Ring_01_18", DeviceType.COLMI_SR1);
+            put("SR08", DeviceType.SR08_RING);
+            put("Z10",DeviceType.Z10_BAND);
         }};
 
         for (Map.Entry<String, DeviceType> e : bluetoothNameToExpectedType.entrySet()) {
