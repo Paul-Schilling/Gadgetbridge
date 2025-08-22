@@ -4314,4 +4314,6 @@
     <string name="datetime_in_the_past">%1$s (%2$s ago)</string>
     <string name="rotate_screen">Rotate screen</string>
     <string name="filter_charts">Filter charts</string>
+    <string name="privacy_message_override">Override Message Privacy</string>
+    <string name="pref_message_privacy_override_default">No override</string>
 </resources>
