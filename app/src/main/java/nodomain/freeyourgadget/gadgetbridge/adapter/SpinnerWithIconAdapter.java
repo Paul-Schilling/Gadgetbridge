@@ -22,51 +22,69 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.Filter;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 
 public class SpinnerWithIconAdapter extends ArrayAdapter<SpinnerWithIconItem> {
-    int groupId;
-    Activity context;
-    ArrayList<SpinnerWithIconItem> list;
-    LayoutInflater inflater;
+    private final int groupId;
+    private final ArrayList<SpinnerWithIconItem> originalList;
+    private final ArrayList<SpinnerWithIconItem> filteredList;
+    private final LayoutInflater inflater;
+    private final SpinnerWithIconFilter filter = new SpinnerWithIconFilter();
 
-    public SpinnerWithIconAdapter(Activity context, int groupId, int id, ArrayList<SpinnerWithIconItem>
-            list) {
+    public SpinnerWithIconAdapter(final Activity context,
+                                  final int groupId,
+                                  final int id,
+                                  final ArrayList<SpinnerWithIconItem> list) {
         super(context, id, list);
-        this.list = list;
-        inflater = (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+        this.originalList = new ArrayList<>(list);
+        this.filteredList = new ArrayList<>(list);
+        this.inflater = (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
         this.groupId = groupId;
     }
 
     @NonNull
-    public View getView(int position, View convertView, @NonNull ViewGroup parent) {
+    @Override
+    public View getView(final int position,
+                        View convertView,
+                        @NonNull final ViewGroup parent) {
         if (convertView == null) {
             convertView = inflater.inflate(groupId, parent, false);
         }
-        ImageView imageView = convertView.findViewById(R.id.spinner_item_icon);
-        imageView.setImageResource(list.get(position).getImageId());
-        TextView textView = convertView.findViewById(R.id.spinner_item_text);
-        textView.setText(list.get(position).getText());
+        final ImageView imageView = convertView.findViewById(R.id.spinner_item_icon);
+        imageView.setImageResource(filteredList.get(position).getImageId());
+        final TextView textView = convertView.findViewById(R.id.spinner_item_text);
+        textView.setText(filteredList.get(position).getText());
 
         return convertView;
     }
 
-    public View getDropDownView(int position, View convertView, @NonNull ViewGroup parent) {
+    @Override
+    public View getDropDownView(final int position,
+                                final View convertView,
+                                @NonNull final ViewGroup parent) {
         return getView(position, convertView, parent);
-
     }
 
-    public int getItemPositionForSelection(SpinnerWithIconItem item) {
+    @NonNull
+    @Override
+    public Filter getFilter() {
+        return filter;
+    }
+
+    public int getItemPositionForSelection(final SpinnerWithIconItem item) {
         if (item == null) return -1;
         int index = 0;
-        for (SpinnerWithIconItem listItem : list) {
+        for (SpinnerWithIconItem listItem : filteredList) {
             if (listItem.id.equals(item.id)) {
                 return index;
             }
@@ -74,5 +92,37 @@ public class SpinnerWithIconAdapter extends ArrayAdapter<SpinnerWithIconItem> {
         }
         return -1;
     }
-}
 
+    private class SpinnerWithIconFilter extends Filter {
+        @Override
+        protected FilterResults performFiltering(final CharSequence constraint) {
+            final List<SpinnerWithIconItem> suggestions = new ArrayList<>();
+
+            //noinspection SizeReplaceableByIsEmpty
+            if (constraint == null || constraint.length() == 0) {
+                suggestions.addAll(originalList);
+            } else {
+                final String filterPattern = constraint.toString().toLowerCase().trim();
+                for (SpinnerWithIconItem item : originalList) {
+                    if (item.text.toLowerCase().contains(filterPattern)) {
+                        suggestions.add(item);
+                    }
+                }
+            }
+
+            final FilterResults results = new FilterResults();
+            results.values = suggestions;
+            results.count = suggestions.size();
+            return results;
+        }
+
+        @Override
+        protected void publishResults(final CharSequence constraint,
+                                      final FilterResults results) {
+            clear();
+            //noinspection unchecked
+            addAll((Collection<? extends SpinnerWithIconItem>) results.values);
+            notifyDataSetChanged();
+        }
+    }
+}

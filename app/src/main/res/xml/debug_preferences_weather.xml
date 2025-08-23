@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <ListPreference
+        android:entries="@array/empty_array"
+        android:entryValues="@array/empty_array"
+        android:icon="@drawable/ic_device_default"
+        android:key="pref_debug_device"
+        android:title="@string/debug_selected_device"
+        app:useSimpleSummaryProvider="true" />
+
+    <Preference
+        android:icon="@drawable/ic_file_upload"
+        android:key="pref_debug_send_weather"
+        android:persistent="false"
+        android:title="Set weather" />
+
+    <PreferenceCategory
+        android:key="pref_header_cached_weather"
+        android:title="Cache">
+
+        <!-- to be filled up dynamically -->
+
+    </PreferenceCategory>
+
+</androidx.preference.PreferenceScreen>

@@ -57,10 +57,10 @@ class WeatherSpec() : Parcelable {
 
     // Forecasts from the next day onward, in chronological order, one entry per day.
     // It should not include the current or previous days
-    var forecasts: ArrayList<Daily?> = ArrayList()
+    var forecasts: ArrayList<Daily> = ArrayList()
 
     // Hourly forecasts
-    var hourly: ArrayList<Hourly?> = ArrayList()
+    var hourly: ArrayList<Hourly> = ArrayList()
 
     constructor(parcel: Parcel) : this() {
         val version = parcel.readInt()

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <ListPreference
+        android:entries="@array/empty_array"
+        android:entryValues="@array/empty_array"
+        android:icon="@drawable/ic_device_default"
+        android:key="pref_debug_device"
+        android:title="@string/debug_selected_device"
+        app:useSimpleSummaryProvider="true" />
+
+    <PreferenceCategory
+        android:key="pref_header_notification_content"
+        android:title="Content">
+
+        <Preference
+            android:icon="@drawable/ic_send"
+            android:key="pref_debug_notification_send"
+            android:persistent="false"
+            android:title="Send notification" />
+
+        <ListPreference
+            android:key="pref_debug_notification_type"
+            android:title="Type"
+            app:useSimpleSummaryProvider="true" />
+
+        <EditTextPreference
+            android:key="pref_debug_notification_title"
+            android:title="Title"
+            app:useSimpleSummaryProvider="true" />
+
+        <EditTextPreference
+            android:key="pref_debug_notification_body"
+            android:title="Body"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="pref_header_notification_actions"
+        android:title="Actions">
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="device_logs_enabled"
+            android:layout="@layout/preference_checkbox"
+            android:title="Quick reply" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="device_logs_enabled"
+            android:layout="@layout/preference_checkbox"
+            android:title="Mark as read" />
+    </PreferenceCategory>
+
+</androidx.preference.PreferenceScreen>

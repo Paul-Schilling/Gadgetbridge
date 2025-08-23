@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <Preference
+        android:icon="@drawable/ic_widgets"
+        android:key="pref_debug_widgets_show"
+        android:persistent="false"
+        android:title="Show all registered app widgets IDs" />
+
+    <Preference
+        android:icon="@drawable/ic_widgets"
+        android:key="pref_debug_widgets_delete"
+        android:persistent="false"
+        android:title="Delete all registered app widgets IDs" />
+
+    <Preference
+        android:icon="@drawable/ic_widgets"
+        android:key="pref_debug_widgets_prefs_show"
+        android:persistent="false"
+        android:title="Show app Widgets Preferences" />
+
+    <Preference
+        android:icon="@drawable/ic_widgets"
+        android:key="pref_debug_widgets_prefs_delete"
+        android:persistent="false"
+        android:title="Delete app Widgets Preferences" />
+
+    <PreferenceCategory
+        android:key="pref_header_cached_weather"
+        android:title="Cache">
+
+        <!-- to be filled up dynamically -->
+
+    </PreferenceCategory>
+
+</androidx.preference.PreferenceScreen>
