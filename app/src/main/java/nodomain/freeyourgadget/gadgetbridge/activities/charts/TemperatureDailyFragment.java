@@ -51,6 +51,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
+import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
 
 public class TemperatureDailyFragment extends AbstractChartFragment<TemperatureDailyFragment.TemperatureChartData> {
@@ -185,6 +186,8 @@ public class TemperatureDailyFragment extends AbstractChartFragment<TemperatureD
         String formattedDate = new SimpleDateFormat("E, MMM dd").format(date);
         dateView.setText(formattedDate);
 
+        final TemperatureUnit temperatureUnit = GBApplication.getPrefs().getTemperatureUnit();
+
         final TimestampTranslation tsTranslation = new TimestampTranslation();
         final List<Entry> lineEntries = new ArrayList<>();
         List<? extends TemperatureSample> samples = data.samples;
@@ -193,11 +196,14 @@ public class TemperatureDailyFragment extends AbstractChartFragment<TemperatureD
         for (int i =0; i < samples.size(); i++) {
             TemperatureSample sample = samples.get(i);
             int timestamp_in_seconds = (int) (sample.getTimestamp() / 1000L);
-            lineEntries.add(new Entry(tsTranslation.shorten(timestamp_in_seconds), sample.getTemperature()));
-            accumulator.add(sample.getTemperature());
+            final float temperatureValue = temperatureUnit == TemperatureUnit.CELSIUS ?
+                    sample.getTemperature() :
+                    (float) ((sample.getTemperature() * 1.8) + 32);
+            lineEntries.add(new Entry(tsTranslation.shorten(timestamp_in_seconds), temperatureValue));
+            accumulator.add(temperatureValue);
         }
 
-        LineDataSet dataSet = new LineDataSet(lineEntries, "Heart Rate");
+        LineDataSet dataSet = new LineDataSet(lineEntries, "Temperature");
         dataSet.setLineWidth(1.5f);
         dataSet.setMode(LineDataSet.Mode.HORIZONTAL_BEZIER);
         dataSet.setCubicIntensity(0.1f);

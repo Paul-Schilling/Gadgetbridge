@@ -142,7 +142,7 @@ public class GBApplication extends Application {
     private static SharedPreferences sharedPrefs;
     private static final String PREFS_VERSION = "shared_preferences_version";
     //if preferences have to be migrated, increment the following and add the migration logic in migratePrefs below; see http://stackoverflow.com/questions/16397848/how-can-i-migrate-android-preferences-with-a-new-version
-    private static final int CURRENT_PREFS_VERSION = 50;
+    private static final int CURRENT_PREFS_VERSION = 51;
 
     private static final LimitedQueue<Integer, String> mIDSenderLookup = new LimitedQueue<>(16);
     private static GBPrefs prefs;
@@ -2134,6 +2134,62 @@ public class GBApplication extends Application {
             } catch (Exception e) {
                 Log.e(TAG, "Failed to migrate prefs to version 50", e);
             }
+        }
+
+        if (oldVersion < 51) {
+            String temperatureUnit = "";
+            String weightUnit = "";
+
+            // If any device has a weight or temperature unit already configured, migrate it to global
+            try (DBHandler db = acquireDB()) {
+                final DaoSession daoSession = db.getDaoSession();
+                final List<Device> activeDevices = DBHelper.getActiveDevices(daoSession);
+
+                for (final Device dbDevice : activeDevices) {
+                    final SharedPreferences deviceSharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(dbDevice.getIdentifier());
+                    final String deviceWeightUnit = deviceSharedPrefs.getString("pref_weight_scale_unit", "");
+                    if (!deviceWeightUnit.isEmpty()) {
+                        weightUnit = deviceWeightUnit;
+                    } else {
+                        final String miScaleWeightUnit = deviceSharedPrefs.getString("pref_miscale_weight_unit", "");
+                        if (!miScaleWeightUnit.isEmpty()) {
+                            weightUnit = switch (miScaleWeightUnit) {
+                                case "0" -> "kilogram";
+                                case "1" -> "pound";
+                                case "2" -> "jin";
+                                default -> "";
+                            };
+                        }
+                    }
+                    final String deviceTemperatureUnit = deviceSharedPrefs.getString("temperature_scale_cf", "");
+                    if (!deviceTemperatureUnit.isEmpty()) {
+                        temperatureUnit = deviceTemperatureUnit;
+                    }
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to migrate prefs to version 51", e);
+            }
+
+            final String measurementSystem = prefs.getString("measurement_system", "metric");
+            if (temperatureUnit.isEmpty()) {
+                temperatureUnit = "metric".equals(measurementSystem) ? "celsius" : "fahrenheit";
+            } else {
+                // We need to convert from c/f to celsius/fahrenheit
+                temperatureUnit = switch (temperatureUnit) {
+                    case "f" -> "fahrenheit";
+                    default -> "celsius";
+                };
+            }
+            if (weightUnit.isEmpty()) {
+                weightUnit = "metric".equals(measurementSystem) ? "kilogram" : "pound";
+            }
+            if ("metric".equals(measurementSystem)) {
+                editor.putString("unit_distance", "metric");
+            } else {
+                editor.putString("unit_distance", "imperial");
+            }
+            editor.putString("unit_temperature", temperatureUnit);
+            editor.putString("unit_weight", weightUnit);
         }
 
         editor.putString(PREFS_VERSION, Integer.toString(CURRENT_PREFS_VERSION));
