@@ -6,7 +6,7 @@ import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
 import nodomain.freeyourgadget.gadgetbridge.database.DBUpdateScript;
 import nodomain.freeyourgadget.gadgetbridge.entities.NotificationFilterDao;
 
-public class GadgetbridgeUpdate_113 implements DBUpdateScript {
+public class GadgetbridgeUpdate_115 implements DBUpdateScript {
     @Override
     public void upgradeSchema(SQLiteDatabase db) {
         if (!DBHelper.existsColumn(NotificationFilterDao.TABLENAME, NotificationFilterDao.Properties.NotificationFilterMessagePrivacyOverride.columnName, db)) {
