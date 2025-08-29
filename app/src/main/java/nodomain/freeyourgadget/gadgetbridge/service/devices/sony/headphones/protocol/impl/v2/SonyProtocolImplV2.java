@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventUpdateDeviceInfo;
@@ -69,7 +70,7 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
                 PayloadTypeV1.AMBIENT_SOUND_CONTROL_GET.getMessageType(),
                 new byte[]{
                         PayloadTypeV1.AMBIENT_SOUND_CONTROL_GET.getCode(),
-                        (byte) (supportsWindNoiseCancelling() || supports(SonyHeadphonesCapabilities.AmbientSoundControl2) ? 0x17 : 0x15)
+                        (byte) (supportsWindNoiseCancelling() || supports(SonyHeadphonesCapabilities.AmbientSoundControl2) ? 0x17 : supports(SonyHeadphonesCapabilities.AmbientSoundControl3) ? 0x19 : 0x15)
                 }
         );
     }
@@ -79,7 +80,7 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
         final ByteBuffer buf = ByteBuffer.allocate(supportsWindNoiseCancelling() ? 8 : 7);
 
         buf.put(PayloadTypeV1.AMBIENT_SOUND_CONTROL_SET.getCode());
-        buf.put((byte) (supportsWindNoiseCancelling() || supports(SonyHeadphonesCapabilities.AmbientSoundControl2) ? 0x17 : 0x15));
+        buf.put((byte) (supportsWindNoiseCancelling() || supports(SonyHeadphonesCapabilities.AmbientSoundControl2) ? 0x17 : supports(SonyHeadphonesCapabilities.AmbientSoundControl3) ? 0x19 : 0x15));
         buf.put((byte) 0x01); // 0x00 while dragging the slider?
 
         if (AmbientSoundControl.Mode.OFF.equals(ambientSoundControl.getMode())) {
@@ -453,14 +454,26 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
 
     @Override
     public Request getTouchSensor() {
-        LOG.warn("Touch sensor not implemented for V2");
-        return null;
+        return new Request(
+            PayloadTypeV1.TOUCH_SENSOR_GET.getMessageType(),
+            new byte[]{
+                PayloadTypeV1.TOUCH_SENSOR_GET.getCode(),
+                (byte) 0xd3
+            }
+        );
     }
 
     @Override
     public Request setTouchSensor(final TouchSensor config) {
-        LOG.warn("Touch sensor not implemented for V2");
-        return null;
+        return new Request(
+            PayloadTypeV1.TOUCH_SENSOR_SET.getMessageType(),
+            new byte[]{
+                PayloadTypeV1.TOUCH_SENSOR_SET.getCode(),
+                (byte) 0xd3,
+                (byte) 0x00,
+                (byte) (config.isEnabled() ? 0x00 : 0x01) //reversed in v2
+            }
+        );
     }
 
     @Override
@@ -504,17 +517,82 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
         );
     }
 
+    public Request getCurrentlyPlaying() {
+        return new Request(
+                PayloadTypeV2.CURRENT_PLAYING_STATE_GET.getMessageType(),
+                new byte[]{
+                        PayloadTypeV2.CURRENT_PLAYING_STATE_GET.getCode(),
+                        (byte) 0x01
+                }
+        );
+    }
+
     @Override
     public Request getVolume() {
-        LOG.warn("Volume not implemented for V2");
-        return null;
+        return new Request(
+                PayloadTypeV2.CURRENT_PLAYING_STATE_GET.getMessageType(),
+                new byte[]{
+                        PayloadTypeV2.CURRENT_PLAYING_STATE_GET.getCode(),
+                        (byte) 0x20
+                }
+        );
     }
 
     @Override
     public Request setVolume(final int volume) {
-        LOG.warn("Volume not implemented for V2");
-        return null;
+        return new Request(
+                PayloadTypeV2.CURRENT_PLAYING_STATE_SET.getMessageType(),
+                new byte[]{
+                        PayloadTypeV2.CURRENT_PLAYING_STATE_SET.getCode(),
+                        (byte) 0x20,
+                        (byte) volume
+                }
+        );
     }
+
+    @Override
+    public List<? extends GBDeviceEvent> handleVolume(final byte[] payload) {
+        return  handleCurrentPlayingState(payload);
+    }
+
+    public List<? extends GBDeviceEvent> handleCurrentPlayingState(final byte[] payload) {
+        if (payload.length < 3) {
+            LOG.warn("Unexpected payload length {}", payload.length);
+            return Collections.emptyList();
+        }
+
+        switch (payload[1]) {
+            case 0x01:
+                if (payload.length < 6) {
+                    LOG.warn("Unexpected payload length {}", payload.length);
+                    return Collections.emptyList();
+                }
+                final String jsonString = new String(Arrays.copyOfRange(payload, 4, payload.length - 2));
+                LOG.debug("Got json: {}", jsonString);
+                return Collections.emptyList();
+            case 0x20:
+                if (payload.length != 3) {
+                    LOG.warn("Unexpected payload length {}", payload.length);
+                    return Collections.emptyList();
+                }
+                final int volume = payload[2];
+                if (volume < 0 || volume > 30) {
+                    LOG.warn("Volume {} is out of range", String.format("%02x", payload[3]));
+                    return Collections.emptyList();
+                }
+
+                LOG.debug("Volume: {}", volume);
+
+                final GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences()
+                        .withPreference(DeviceSettingsPreferenceConst.PREF_VOLUME, volume);
+
+                return Collections.singletonList(eventUpdatePreferences);
+            default:
+                LOG.warn("Unexpected byte at position 1 for current playing state: {}", payload[1]);
+                return Collections.emptyList();
+        }
+    }
+
 
     @Override
     public List<? extends GBDeviceEvent> handlePayload(final MessageType messageType, final byte[] payload) {
@@ -533,6 +611,11 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
             case AMBIENT_SOUND_CONTROL_BUTTON_MODE_RET:
             case AMBIENT_SOUND_CONTROL_BUTTON_MODE_NOTIFY:
                 return handleAmbientSoundControlButtonMode(payload);
+            case HEADPHONES_ON_HEAD_STATE_NOTIFY:
+                return handleHeadphonesOnHeadState(payload);
+            case CURRENT_PLAYING_STATE_RET:
+            case CURRENT_PLAYING_STATE_NOTIFY:
+                return handleCurrentPlayingState(payload);
         }
 
         return super.handlePayload(messageType, payload);
@@ -545,18 +628,19 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
 
     @Override
     public List<? extends GBDeviceEvent> handleAmbientSoundControl(final byte[] payload) {
-        if (payload.length < 6 || payload.length > 8) {
+        if (payload.length < 6 || payload.length > 9) {
             LOG.warn("Unexpected payload length {}", payload.length);
             return Collections.emptyList();
         }
 
-        if (payload[1] != 0x15 && payload[1] != 0x17 && payload[1] != 0x22) {
+        if (payload[1] != 0x15 && payload[1] != 0x17 && payload[1] != 0x19 && payload[1] != 0x22) {
             LOG.warn("Not ambient sound control, ignoring {}", payload[1]);
             return Collections.emptyList();
         }
 
         final boolean includesWindNoiseReduction = payload[1] == 0x17 && payload.length > 7;
         final boolean noNoiseCancelling = payload[1] == 0x22;
+        final boolean ambientSoundControl3 = payload[1] == 0x19;  //do not know what it means yet
 
         AmbientSoundControl.Mode mode = null;
 
@@ -591,7 +675,7 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
             return Collections.emptyList();
         }
 
-        int i = payload.length - 2;
+        int i = payload.length - (ambientSoundControl3 ? 4 : 2);
         final Boolean focusOnVoice = booleanFromByte(payload[i]);
         if (focusOnVoice == null) {
             LOG.warn("Unknown focus on voice mode {}", String.format("%02x", payload[i]));
@@ -824,6 +908,25 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
         return Collections.singletonList(event);
     }
 
+    public List<? extends GBDeviceEvent> handleHeadphonesOnHeadState(final byte[] payload) {
+        if (payload.length != 4) {
+            LOG.warn("Unexpected payload length {}", payload.length);
+            return Collections.emptyList();
+        }
+
+        if (payload[1] != 0x10) {
+            LOG.warn("Unknown headphone on head state code {}", payload[1]);
+            return Collections.emptyList();
+        }
+
+        if (payload[3] == 0x00) {
+            LOG.warn("On head");
+        } else {
+            LOG.warn("Off head");
+        }
+        return Collections.emptyList();
+    }
+
     @Override
     public List<? extends GBDeviceEvent> handleButtonModes(final byte[] payload) {
         if (payload.length != 5) {
@@ -921,7 +1024,22 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
 
     @Override
     public List<? extends GBDeviceEvent> handleJson(final byte[] payload) {
-        LOG.warn("JSON not implemented for V2");
+        if (payload.length < 3) {
+            LOG.warn("Unexpected payload length {}", payload.length);
+            return Collections.emptyList();
+        }
+
+        int i = 0, j = 0;
+
+        if (payload[3] == 0x00) i++;
+
+        if (payload[payload.length - 1] == 0x00) j++;
+        if (payload[payload.length - 2] == 0x00) j++;
+
+        final String jsonString = new String(Arrays.copyOfRange(payload, 3 + i, payload.length - j));
+
+        LOG.debug("Got json: {}", jsonString);
+
         return Collections.emptyList();
     }
 
@@ -968,32 +1086,51 @@ public class SonyProtocolImplV2 extends SonyProtocolImplV1 {
             return Collections.emptyList();
         }
 
-        if (payload[1] != (byte) 0xd1) {
-            LOG.warn("Not wide area tap");
-            return Collections.emptyList();
-        }
-
         boolean enabled;
 
-        // reversed?
-        switch (payload[3]) {
-            case 0x00:
-                enabled = true;
-                break;
-            case 0x01:
-                enabled = false;
-                break;
+        switch (payload[1]) {
+            case (byte) 0xd1:
+                // reversed?
+                switch (payload[3]) {
+                    case 0x00:
+                        enabled = true;
+                        break;
+                    case 0x01:
+                        enabled = false;
+                        break;
+                    default:
+                        LOG.warn("Unknown wide area tap code {}", String.format("%02x", payload[3]));
+                        return Collections.emptyList();
+                }
+
+                LOG.debug("Wide Area Tap: {}", enabled);
+
+                final GBDeviceEventUpdatePreferences event = new GBDeviceEventUpdatePreferences()
+                        .withPreferences(new WideAreaTap(enabled).toPreferences());
+
+                return Collections.singletonList(event);
+            case (byte) 0xd3:
+                switch (payload[3]) {
+                    case 0x00:
+                        enabled = true;
+                        break;
+                    case 0x01:
+                        enabled = false;
+                        break;
+                    default:
+                        LOG.warn("Unknown touch sensor code {}", String.format("%02x", payload[3]));
+                        return Collections.emptyList();
+                }
+                LOG.debug("Touch sensor: {}", enabled);
+
+                final GBDeviceEventUpdatePreferences touchSensorEvent = new GBDeviceEventUpdatePreferences()
+                        .withPreferences(new TouchSensor(enabled).toPreferences());
+
+                return Collections.singletonList(touchSensorEvent);
             default:
-                LOG.warn("Unknown wide area tap code {}", String.format("%02x", payload[3]));
+                LOG.warn("Neither wide area tap nor touch sensor");
                 return Collections.emptyList();
         }
-
-        LOG.debug("Wide Area Tap: {}", enabled);
-
-        final GBDeviceEventUpdatePreferences event = new GBDeviceEventUpdatePreferences()
-                .withPreferences(new WideAreaTap(enabled).toPreferences());
-
-        return Collections.singletonList(event);
     }
 
     @Override

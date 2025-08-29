@@ -641,6 +641,7 @@ public class SonyProtocolImplV1 extends AbstractSonyProtocolImpl {
             put(SonyHeadphonesCapabilities.BatteryCase, getBattery(BatteryType.CASE));
             put(SonyHeadphonesCapabilities.AmbientSoundControl, getAmbientSoundControl());
             put(SonyHeadphonesCapabilities.AmbientSoundControl2, getAmbientSoundControl());
+            put(SonyHeadphonesCapabilities.AmbientSoundControl3, getAmbientSoundControl());
             put(SonyHeadphonesCapabilities.AncOptimizer, getNoiseCancellingOptimizerState());
             put(SonyHeadphonesCapabilities.AudioUpsampling, getAudioUpsampling());
             put(SonyHeadphonesCapabilities.ButtonModesLeftRight, getButtonModes());

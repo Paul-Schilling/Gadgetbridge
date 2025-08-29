@@ -127,6 +127,7 @@ public class SonyHeadphonesProtocol extends GBDeviceProtocol {
                         // WF-1000XM4 1.1.5: 01:00:01:00:00:00:00:00
                         // LinkBuds S 2.0.2: 01:00:03:00:00:07:00:00
                         // WH-1000XM5 1.1.3: 01:00:03:00:00:00:00:00
+                        // WH-1000XM6 2.0.2: 01:00:03:00:30:13:00:00
                         // WF-1000XM5 2.0.1: 01:00:03:00:10:04:00:00
                         // LinkBuds   1.0.3: 01:00:02:00:10:00:00:00
                         protocolVersion = "v2";
