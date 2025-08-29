@@ -960,6 +960,12 @@
             android:exported="true" />
 
         <activity
+            android:name=".devices.card10.ControlActivity"
+            android:label="@string/devicetype_card10"
+            android:launchMode="singleTop"
+            android:parentActivityName=".activities.ControlCenterv2" />
+
+        <activity
             android:name=".devices.marstek.SolarEquipmentStatusActivity"
             android:label="Solar Equipment Status"
             android:exported="true" />

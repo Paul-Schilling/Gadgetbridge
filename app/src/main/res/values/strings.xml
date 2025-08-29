@@ -3493,6 +3493,7 @@
     <string name="pref_summary_debug">Send a debug request to Huawei device</string>
     <string name="pref_title_debug">Debug request</string>
     <string name="devicetype_asteroidos" translatable="false">AsteroidOS</string>
+    <string name="devicetype_card10" translatable="false">card10</string>
     <string name="devicetype_soflow_s06" translatable="false">SoFlow SO6</string>
     <string name="pref_title_lock_unlock">Lock</string>
     <string name="wifi_hotspot">Wi-Fi Hotspot</string>
