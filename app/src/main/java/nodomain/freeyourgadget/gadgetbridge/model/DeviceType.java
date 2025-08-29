@@ -300,6 +300,8 @@ import nodomain.freeyourgadget.gadgetbridge.devices.moyoung.MisirunC17Coordinato
 import nodomain.freeyourgadget.gadgetbridge.devices.moyoung.R50ProCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.moyoung.RainbuvvyT97Coordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.moyoung.ViranC29Coordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.msftband.MsftBandDeviceCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.msftband.MsftBandLeDeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.no1f1.No1F1Coordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.nothing.CmfBudsPro2Coordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.nothing.Ear1Coordinator;
@@ -696,6 +698,8 @@ public enum DeviceType {
     SOUNDCORE_AEROFIT2(SoundcoreAeroFit2Coordinator.class),
     MOONDROP_SPACE_TRAVEL(MoondropSpaceTravelCoordinator.class),
     BOSE_QC35(QC35Coordinator.class),
+    MSFT_BAND(MsftBandDeviceCoordinator.class),
+    MSFT_BAND_LE(MsftBandLeDeviceCoordinator.class),
     ONEMORE_SONOFLOW(OneMoreSonoFlowCoordinator.class),
     HONORBAND3(HonorBand3Coordinator.class),
     HONORBAND4(HonorBand4Coordinator.class),
