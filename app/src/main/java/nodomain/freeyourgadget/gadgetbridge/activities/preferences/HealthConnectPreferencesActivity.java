@@ -28,6 +28,7 @@ import androidx.preference.EditTextPreference;
 import androidx.preference.MultiSelectListPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.SwitchPreferenceCompat;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 
@@ -159,6 +160,22 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                 } catch (NumberFormatException e) {
                     // ignore
                 }
+            }
+
+            final SwitchPreferenceCompat syncOnEventPref = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT);
+            if (syncOnEventPref != null && healthConnectSyncIntervalPref != null) {
+                syncOnEventPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                    boolean syncOnEvent = (boolean) newValue;
+                    healthConnectSyncIntervalPref.setEnabled(!syncOnEvent);
+                    if (syncOnEvent) {
+                        healthConnectSyncIntervalPref.setText("0");
+                        updateSyncIntervalSummary(healthConnectSyncIntervalPref, 0);
+                    }
+                    scheduleHealthConnectSyncWorker();
+                    return true;
+                });
+                // Initial state
+                healthConnectSyncIntervalPref.setEnabled(!syncOnEventPref.isChecked());
             }
 
             final Preference healthConnectManualSettings = findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SETTINGS);

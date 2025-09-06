@@ -105,6 +105,7 @@ public class GBPrefs extends Prefs {
     public static final String HEALTH_CONNECT_SYNC_STATUS = "health_connect_sync_status";
     public static final String HEALTH_CONNECT_DISABLE_NOTICE = "health_connect_disable_notice";
     public static final String HEALTH_CONNECT_SYNC_INTERVAL = "health_connect_sync_interval";
+    public static final String HEALTH_CONNECT_SYNC_ON_EVENT = "health_connect_sync_on_event";
     public static final String HEALTH_CONNECT_BODY_TEMPERATURE_MEASUREMENT_LOCATION = "health_connect_body_temperature_measurement_location";
 
     @Deprecated
