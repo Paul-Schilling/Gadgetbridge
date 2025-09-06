@@ -98,6 +98,15 @@ public class GBPrefs extends Prefs {
     public static final String RECONNECT_ONLY_TO_CONNECTED = "general_reconnectonlytoconnected";
     public static final String BLOCK_SCREENSHOTS = "block_screenshots";
 
+    // HealthConnect
+    public static final String HEALTH_CONNECT_ENABLED = "health_connect_enabled";
+    public static final String HEALTH_CONNECT_MANUAL_SETTINGS = "health_connect_manual_settings";
+    public static final String HEALTH_CONNECT_MANUAL_SYNC = "health_connect_manual_sync";
+    public static final String HEALTH_CONNECT_SYNC_STATUS = "health_connect_sync_status";
+    public static final String HEALTH_CONNECT_DISABLE_NOTICE = "health_connect_disable_notice";
+    public static final String HEALTH_CONNECT_SYNC_INTERVAL = "health_connect_sync_interval";
+    public static final String HEALTH_CONNECT_BODY_TEMPERATURE_MEASUREMENT_LOCATION = "health_connect_body_temperature_measurement_location";
+
     @Deprecated
     public GBPrefs(Prefs prefs) {
         this(prefs.getPreferences());

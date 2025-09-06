@@ -65,6 +65,7 @@ public class GBDaoGenerator {
 
         Entity deviceAttributes = addDeviceAttributes(schema);
         Entity device = addDevice(schema, deviceAttributes);
+        addHealthConnectSyncState(schema, device);
 
         // yeah deep shit, has to be here (after device) for db upgrade and column order
         // because addDevice adds a property to deviceAttributes also....
@@ -1218,6 +1219,14 @@ public class GBDaoGenerator {
         calendarSyncState.addIndex(indexUnique);
         calendarSyncState.addToOne(device, deviceId);
         calendarSyncState.addIntProperty("hash").notNull();
+    }
+
+    private static void addHealthConnectSyncState(Schema schema, Entity device) {
+        Entity healthConnectSyncState = addEntity(schema, "HealthConnectSyncState");
+        healthConnectSyncState.addIdProperty();
+        Property deviceId = healthConnectSyncState.addLongProperty("deviceId").notNull().getProperty();
+        healthConnectSyncState.addToOne(device, deviceId);
+        healthConnectSyncState.addLongProperty("lastSyncTimestamp").notNull();
     }
 
     private static void addAlarms(Schema schema, Entity user, Entity device) {
