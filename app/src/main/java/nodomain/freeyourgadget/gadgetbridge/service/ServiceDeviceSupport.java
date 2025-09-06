@@ -31,7 +31,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
@@ -313,19 +315,25 @@ public class ServiceDeviceSupport implements DeviceSupport {
         if (checkBusy("fetch activity data")) {
             return;
         }
+        delegate.onFetchRecordedData(dataTypes);
+
+        GBPrefs prefs = GBApplication.getPrefs();
         if (dataTypes == RecordedDataTypes.TYPE_SYNC &&
-                GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT, false)) {
-            LOG.info("Health Connect sync triggered by onFetchRecordedData");
-            Context context = getContext();
-            if (context != null) {
-                HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(context);
-                if (healthConnectClient != null) {
-                    HealthConnectUtils utils = new HealthConnectUtils(null);
-                    utils.healthConnectDataSync(context, healthConnectClient, null);
+                prefs.getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT, false)) {
+            Set<String> selectedDevices = prefs.getStringSet("health_connect_devices_multiselect", Collections.emptySet());
+
+            if (selectedDevices.contains(getDevice().getAddress())) {
+                LOG.info("Health Connect sync triggered by onFetchRecordedData");
+                Context context = getContext();
+                if (context != null) {
+                    HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(context);
+                    if (healthConnectClient != null) {
+                        HealthConnectUtils utils = new HealthConnectUtils(null);
+                        utils.healthConnectDataSync(context, healthConnectClient, null);
+                    }
                 }
             }
         }
-        delegate.onFetchRecordedData(dataTypes);
     }
 
     @Override
