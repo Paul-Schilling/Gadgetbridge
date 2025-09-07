@@ -3865,30 +3865,6 @@
     <string name="pref_health_connect_device_selection">Select devices</string>
     <string name="pref_health_connect_device_selection_summary">Select which devices to include the data from for sharing with Health Connect</string>
     <string name="pref_health_connect_manual_sync_title">Manual Sync</string>
-    <string-array name="health_connect_body_temperature_measurement_location_entries">
-        <item>Armpit</item>
-        <item>Ear</item>
-        <item>Finger</item>
-        <item>Forehead</item>
-        <item>Mouth</item>
-        <item>Rectum</item>
-        <item>Temporal Artery</item>
-        <item>Toe</item>
-        <item>Wrist</item>
-        <item>Unknown</item>
-    </string-array>
-    <string-array name="health_connect_body_temperature_measurement_location_values" translatable="false">
-        <item>1</item>
-        <item>3</item>
-        <item>4</item>
-        <item>5</item>
-        <item>6</item>
-        <item>7</item>
-        <item>8</item>
-        <item>9</item>
-        <item>11</item>
-        <item>0</item>
-    </string-array>
     <string name="health_connect_unsupported">Health Connect not supported on this Android Version</string>
     <string name="health_connect_update_required">Health Connect Provider Update Required</string>
     <string name="pref_title_healthconnect_sync_interval">Sync interval</string>
@@ -3897,6 +3873,10 @@
     <string name="pref_health_connect_sync_autofetch_notice">For background sync to work reliably, please also configure Settings → Automations → Auto fetch activity data to a value equal to or shorter than the Health Connect sync interval.</string>
     <string name="pref_health_connect_sync_on_event_title">Sync after device sync</string>
     <string name="pref_health_connect_sync_on_event_summary">Sync to Health Connect after a selected device has finished syncing its activity data.</string>
+    <string name="health_connect_permissions_rationale_title">Privacy Policy and Permissions</string>
+    <string name="health_connect_permissions_rationale_message">Gadgetbridge collects data from your devices and, with your permission, shares it with Health Connect. This data is stored on your device and is not shared with any third parties.</string>
+    <string name="health_connect_sync_notification_title">Health Connect Sync</string>
+    <string name="health_connect_sync_notification_message">Syncing data with Health Connect...</string>
 
     <!-- Camera strings -->
     <string name="open_camera">Open Camera</string>

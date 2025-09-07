@@ -1,930 +1,546 @@
 /*  Copyright (C) 2025 LLan, Gideon Zenz
-
     This file is part of Gadgetbridge.
-
     Gadgetbridge is free software: you can redistribute it and/or modify
     it under the terms of a GNU Affero General Public License as published
     by the a Software Foundation, either version 3 of the License, or
     (at your option) any later version.
-
     Gadgetbridge is distributed in the hope that it will be useful,
     but WITHOUT ANY WARRANTY; without even the implied warranty of
     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
     GNU Affero General Public License for more details.
-
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
-package nodomain.freeyourgadget.gadgetbridge.util.healthconnect;
+package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
-import android.annotation.SuppressLint;
-import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
-import android.widget.Toast;
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.core.content.edit
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.*
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.preference.Preference
+import androidx.preference.PreferenceFragmentCompat
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
+import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
+import nodomain.freeyourgadget.gadgetbridge.devices.AbstractSampleProvider
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider
+import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncStateDao
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
+import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers.*
+import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.*
+import java.util.function.BiConsumer
 
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContract;
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
-import androidx.health.connect.client.HealthConnectClient;
-import androidx.health.connect.client.PermissionController;
-import androidx.health.connect.client.permission.HealthPermission;
-import androidx.health.connect.client.records.BodyTemperatureRecord;
-import androidx.health.connect.client.records.DistanceRecord;
-import androidx.health.connect.client.records.ExerciseSessionRecord;
-import androidx.health.connect.client.records.HeartRateRecord;
-import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
-import androidx.health.connect.client.records.OxygenSaturationRecord;
-import androidx.health.connect.client.records.Record;
-import androidx.health.connect.client.records.SleepSessionRecord;
-import androidx.health.connect.client.records.StepsRecord;
-import androidx.health.connect.client.records.TotalCaloriesBurnedRecord;
-import androidx.health.connect.client.records.Vo2MaxRecord;
-import androidx.health.connect.client.records.WeightRecord;
-import androidx.health.connect.client.records.metadata.DataOrigin;
-import androidx.health.connect.client.records.metadata.Device;
-import androidx.health.connect.client.records.metadata.Metadata;
-import androidx.health.connect.client.request.ReadRecordsRequest;
-import androidx.health.connect.client.response.ReadRecordsResponse;
-import androidx.health.connect.client.time.TimeRangeFilter;
-import androidx.health.connect.client.units.Length;
-import androidx.health.connect.client.units.Mass;
-import androidx.health.connect.client.units.Percentage;
-import androidx.health.connect.client.units.Temperature;
-import androidx.health.connect.client.units.Volume;
-import androidx.preference.Preference;
-import androidx.preference.PreferenceFragmentCompat;
+class HealthConnectUtils(private val preferenceFragmentCompat: PreferenceFragmentCompat?) {
+    val activityResultLauncher: ActivityResultLauncher<Set<String>>?
+    val requiredHealthConnectPermissions: Set<String> = setOf(
+        HealthPermission.getReadPermission(StepsRecord::class),
+        HealthPermission.getWritePermission(StepsRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
+        HealthPermission.getWritePermission(HeartRateRecord::class),
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(SleepSessionRecord::class),
+        HealthPermission.getWritePermission(SleepSessionRecord::class),
+        HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
+        HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(DistanceRecord::class),
+        HealthPermission.getWritePermission(DistanceRecord::class),
+        HealthPermission.getReadPermission(Vo2MaxRecord::class),
+        HealthPermission.getWritePermission(Vo2MaxRecord::class),
+        HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+        HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class),
+        HealthPermission.getReadPermission(WeightRecord::class),
+        HealthPermission.getWritePermission(WeightRecord::class),
+        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        HealthPermission.getWritePermission(OxygenSaturationRecord::class),
+        HealthPermission.getReadPermission(BodyTemperatureRecord::class),
+        HealthPermission.getWritePermission(BodyTemperatureRecord::class),
+        HealthPermission.getReadPermission(SkinTemperatureRecord::class),
+        HealthPermission.getWritePermission(SkinTemperatureRecord::class)
+    )
 
-import org.jetbrains.annotations.NotNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+    private enum class HealthConnectDataType {
+        ACTIVITY,
+        SLEEP,
+        VO2MAX,
+        HRV,
+        WEIGHT,
+        SPO2,
+        TEMPERATURE
+    }
 
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.ListIterator;
-import java.util.Set;
-import java.util.TimeZone;
-import java.util.concurrent.CountDownLatch;
-import java.util.function.BiConsumer;
-
-import kotlin.Result;
-import kotlin.coroutines.Continuation;
-import kotlin.coroutines.CoroutineContext;
-import kotlin.coroutines.EmptyCoroutineContext;
-import kotlin.jvm.JvmClassMappingKt;
-import kotlin.reflect.KClass;
-import nodomain.freeyourgadget.gadgetbridge.GBApplication;
-import nodomain.freeyourgadget.gadgetbridge.R;
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.SleepAnalysis;
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.StepAnalysis;
-import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
-import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
-import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
-import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager;
-import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider;
-import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
-import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncState;
-import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncStateDao;
-import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
-import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind;
-import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
-import nodomain.freeyourgadget.gadgetbridge.model.ActivitySession;
-import nodomain.freeyourgadget.gadgetbridge.model.HrvSummarySample;
-import nodomain.freeyourgadget.gadgetbridge.model.HrvValueSample;
-import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample;
-import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
-import nodomain.freeyourgadget.gadgetbridge.model.Vo2MaxSample;
-import nodomain.freeyourgadget.gadgetbridge.model.WeightSample;
-import nodomain.freeyourgadget.gadgetbridge.util.GB;
-import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
-import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
-
-public class HealthConnectUtils {
-    private static final Logger LOG = LoggerFactory.getLogger(HealthConnectUtils.class);
-    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
-    @Nullable
-    private final PreferenceFragmentCompat preferenceFragmentCompat;
-    public final ActivityResultLauncher<Set<String>> activityResultLauncher;
-    private final KClass<StepsRecord> stepsRecordKClass = JvmClassMappingKt.getKotlinClass(StepsRecord.class);
-    private final KClass<HeartRateRecord> heartrateRecordKClass = JvmClassMappingKt.getKotlinClass(HeartRateRecord.class);
-    private final KClass<ExerciseSessionRecord> exerciseSessionRecordKClass = JvmClassMappingKt.getKotlinClass(ExerciseSessionRecord.class);
-    private final KClass<SleepSessionRecord> sleepSessionRecordKClass = JvmClassMappingKt.getKotlinClass(SleepSessionRecord.class);
-    private final KClass<TotalCaloriesBurnedRecord> totalCaloriesBurnedRecordKClass = JvmClassMappingKt.getKotlinClass(TotalCaloriesBurnedRecord.class);
-    private final KClass<DistanceRecord> distanceRecordKClass = JvmClassMappingKt.getKotlinClass(DistanceRecord.class);
-    private final KClass<Vo2MaxRecord> vo2MaxRecordKClass = JvmClassMappingKt.getKotlinClass(Vo2MaxRecord.class);
-    private final KClass<HeartRateVariabilityRmssdRecord> hrvRecordKClass = JvmClassMappingKt.getKotlinClass(HeartRateVariabilityRmssdRecord.class);
-    private final KClass<WeightRecord> weightRecordKClass = JvmClassMappingKt.getKotlinClass(WeightRecord.class);
-    private final KClass<OxygenSaturationRecord> spo2RecordKClass = JvmClassMappingKt.getKotlinClass(OxygenSaturationRecord.class);
-
-    private final KClass<BodyTemperatureRecord> bodyTemperatureRecordKClass = JvmClassMappingKt.getKotlinClass(BodyTemperatureRecord.class);
-    public final Set<String> requiredHealthConnectPermissions = Set.of(
-            HealthPermission.getReadPermission(stepsRecordKClass),
-            HealthPermission.getWritePermission(stepsRecordKClass),
-            HealthPermission.getReadPermission(heartrateRecordKClass),
-            HealthPermission.getWritePermission(heartrateRecordKClass),
-            HealthPermission.getReadPermission(exerciseSessionRecordKClass),
-            HealthPermission.getWritePermission(exerciseSessionRecordKClass),
-            HealthPermission.getReadPermission(sleepSessionRecordKClass),
-            HealthPermission.getWritePermission(sleepSessionRecordKClass),
-            HealthPermission.getReadPermission(totalCaloriesBurnedRecordKClass),
-            HealthPermission.getWritePermission(totalCaloriesBurnedRecordKClass),
-            HealthPermission.getReadPermission(distanceRecordKClass),
-            HealthPermission.getWritePermission(distanceRecordKClass),
-            HealthPermission.getReadPermission(vo2MaxRecordKClass),
-            HealthPermission.getWritePermission(vo2MaxRecordKClass),
-            HealthPermission.getReadPermission(hrvRecordKClass),
-            HealthPermission.getWritePermission(hrvRecordKClass),
-            HealthPermission.getReadPermission(weightRecordKClass),
-            HealthPermission.getWritePermission(weightRecordKClass),
-            HealthPermission.getReadPermission(spo2RecordKClass),
-            HealthPermission.getWritePermission(spo2RecordKClass),
-            HealthPermission.getReadPermission(bodyTemperatureRecordKClass),
-            HealthPermission.getWritePermission(bodyTemperatureRecordKClass)
-    );
-
-    public HealthConnectUtils(@Nullable PreferenceFragmentCompat fragmentCompat) {
-        preferenceFragmentCompat = fragmentCompat;
-        if (fragmentCompat != null) {
-            ActivityResultContract<Set<String>, Set<String>> requestPermissionResultContract = PermissionController.createRequestPermissionResultContract();
+    init {
+        if (preferenceFragmentCompat != null) {
+            val requestPermissionResultContract = PermissionController.createRequestPermissionResultContract()
             activityResultLauncher = preferenceFragmentCompat.registerForActivityResult(
-                    requestPermissionResultContract,
-                    this::permissionCallback
-            );
+                requestPermissionResultContract
+            ) { granted: Set<String> -> permissionCallback(granted) }
         } else {
-            activityResultLauncher = null;
+            activityResultLauncher = null
         }
     }
 
-    @SuppressLint("RestrictedApi")
-    private void permissionCallback(Set<String> granted) {
-        if (preferenceFragmentCompat == null) return;
-        Context context = preferenceFragmentCompat.getContext();
-        Preference pref = preferenceFragmentCompat.findPreference(GBPrefs.HEALTH_CONNECT_ENABLED);
-        if(pref == null) {
-            LOG.error("Health Connect Preference is null, cannot proceed with permission callback");
-            return;
+    private fun permissionCallback(granted: Set<String>) {
+        if (preferenceFragmentCompat == null) return
+        val context = preferenceFragmentCompat.context
+        val pref = preferenceFragmentCompat.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_ENABLED)
+        if (pref == null) {
+            LOG.error("Health Connect Preference is null, cannot proceed with permission callback")
+            return
         }
-        if(granted.isEmpty()) {
+        if (granted.isEmpty()) {
             // All permissions denied
-            pref.performClick();
-            GB.toast(context, "All Health Connect Permissions denied", Toast.LENGTH_LONG, GB.ERROR);
+            pref.performClick()
+            GB.toast(context, "All Health Connect Permissions denied", Toast.LENGTH_LONG, GB.ERROR)
         } else {
-            pref.setEnabled(false);
-            Preference healthConnectManualSync = preferenceFragmentCompat.findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SYNC);
-            Preference healthConnectSyncStatus = preferenceFragmentCompat.findPreference(GBPrefs.HEALTH_CONNECT_SYNC_STATUS);
+            pref.isEnabled = false
+            val healthConnectManualSync =
+                preferenceFragmentCompat.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_MANUAL_SYNC)
+            val healthConnectSyncStatus =
+                preferenceFragmentCompat.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_SYNC_STATUS)
 
-            LOG.info("Resetting Health Connect sync history upon (re-)enabling the connection.");
-            DBHandler db = null;
+            LOG.info("Resetting Health Connect sync history upon (re-)enabling the connection.")
             try {
-                db = GBApplication.acquireDB();
-                db.getDaoSession().getHealthConnectSyncStateDao().deleteAll();
-                GB.toast(context, "Health Connect sync history has been reset.", Toast.LENGTH_SHORT, GB.INFO);
-                LOG.info("Health Connect sync history reset successfully.");
-            } catch (Exception e) {
-                LOG.error("Failed to reset Health Connect sync history.", e);
-                GB.toast(context, "Failed to reset Health Connect sync history.", Toast.LENGTH_LONG, GB.ERROR);
-            } finally {
-                if (db != null) {
-                    try {
-                        GBApplication.releaseDB();
-                    } catch (Exception e) {
-                        LOG.error("Error releasing DB after resetting sync state", e);
-                    }
+                GBApplication.acquireDB().use { db ->
+                    db.daoSession.healthConnectSyncStateDao.deleteAll()
+                    GB.toast(context, "Health Connect sync history has been reset.", Toast.LENGTH_SHORT, GB.INFO)
+                    LOG.info("Health Connect sync history reset successfully.")
                 }
+            } catch (e: Exception) {
+                LOG.error("Failed to reset Health Connect sync history.", e)
+                GB.toast(context, "Failed to reset Health Connect sync history.", Toast.LENGTH_LONG, GB.ERROR)
             }
 
-
-            HealthConnectClient healthConnectClient = healthConnectInit(context);
+            val healthConnectClient = healthConnectInit(context)
             if (healthConnectClient != null) {
-                assert context != null;
-                healthConnectDataSync(context, healthConnectClient, (summary, inProgress) -> {
-                    if (healthConnectSyncStatus != null) {
-                        healthConnectSyncStatus.setSummary(summary);
-                    }
-                    if (healthConnectManualSync != null) {
-                        healthConnectManualSync.setEnabled(!inProgress);
-                    }
-                });
+                healthConnectDataSync(context!!, healthConnectClient, { summary, inProgress ->
+                    healthConnectSyncStatus?.summary = summary
+                    healthConnectManualSync?.isEnabled = !inProgress
+                }, null, true)
             }
-
-            if (healthConnectManualSync != null) {
-                healthConnectManualSync.setVisible(true);
-            }
-            if (healthConnectSyncStatus != null) {
-                healthConnectSyncStatus.setVisible(true);
-            }
-            Preference disableNotice = preferenceFragmentCompat.findPreference(GBPrefs.HEALTH_CONNECT_DISABLE_NOTICE);
-            if (disableNotice != null) {
-                disableNotice.setVisible(true);
-            }
+            healthConnectManualSync?.isVisible = true
+            healthConnectSyncStatus?.isVisible = true
+            val disableNotice = preferenceFragmentCompat.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_DISABLE_NOTICE)
+            disableNotice?.isVisible = true
         }
     }
 
-    public static HealthConnectClient healthConnectInit(Context context) {
-        int availabilityStatus = HealthConnectClient.getSdkStatus(context);
-        if (availabilityStatus == HealthConnectClient.SDK_UNAVAILABLE) {
-            GB.toast(context, "Health Connect not supported on this Android Version", Toast.LENGTH_LONG, GB.ERROR);
-            GB.toast(context, R.string.health_connect_unsupported, Toast.LENGTH_LONG, GB.ERROR);
-            return null;
-        }
-        if (availabilityStatus == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED) {
-            GB.toast(context, R.string.health_connect_update_required, Toast.LENGTH_LONG, GB.ERROR);
-            return null;
-        }
-        return HealthConnectClient.getOrCreate(context);
+    private fun addTimestamp(message: String): String {
+        return TIME_FORMATTER.format(ZonedDateTime.now()) + ": " + message
     }
 
-    private String addTimestamp(String message) {
-        return TIME_FORMATTER.format(ZonedDateTime.now()) + ": " + message;
-    }
+    private fun updateSyncStatus(
+        message: String,
+        inProgress: Boolean,
+        summaryCallback: BiConsumer<String, Boolean>?,
+        mainHandler: Handler
+    ) {
+        val summary = addTimestamp(message)
+        GBApplication.getPrefs().preferences.edit {
+            putString(
+                GBPrefs.HEALTH_CONNECT_SYNC_STATUS,
+                summary
+            )
+        }
 
-    private void updateSyncStatus(String message, boolean inProgress, @Nullable BiConsumer<String, Boolean> summaryCallback, @NonNull Handler mainHandler) {
-        final String summary = addTimestamp(message);
-        GBApplication.getPrefs().getPreferences().edit().putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, summary).apply();
-
-        if (summaryCallback != null) {
-            mainHandler.post(() -> summaryCallback.accept(summary, inProgress));
+        summaryCallback?.let {
+            mainHandler.post { it.accept(summary, inProgress) }
         }
     }
 
-    private final Object healthConnectDataSyncMonitor = new Object();
-    public void healthConnectDataSync(final @NonNull Context context, final @NonNull HealthConnectClient healthConnectClient, @Nullable BiConsumer<String, Boolean> summaryCallback) {
-        Handler mainHandler = new Handler(Looper.getMainLooper());
-        updateSyncStatus("Syncing...", true, summaryCallback, mainHandler);
+    @OptIn(DelicateCoroutinesApi::class)
+    @JvmOverloads
+    fun healthConnectDataSync(
+        context: Context,
+        healthConnectClient: HealthConnectClient,
+        summaryCallback: BiConsumer<String, Boolean>?,
+        onFinished: Runnable?,
+        forceFullResync: Boolean = false
+    ) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        updateSyncStatus("Syncing...", true, summaryCallback, mainHandler)
 
-        new Thread(() -> {
+        GlobalScope.launch(Dispatchers.IO) {
             try {
-                synchronized (healthConnectDataSyncMonitor) {
-                    healthConnectDataSyncImp(context, healthConnectClient, summaryCallback, mainHandler);
-                }
-                updateSyncStatus("Finished Health Connect Data Sync for all selected devices.", false, summaryCallback, mainHandler);
-            } catch (final Throwable e) {
-                LOG.error("Error during healthConnectDataSyncImp for Health Connect", e);
-                updateSyncStatus("Health Connect Data Sync: " + e.getLocalizedMessage(), false, summaryCallback, mainHandler);
+                healthConnectDataSyncImp(context, healthConnectClient, summaryCallback, mainHandler, forceFullResync)
+                updateSyncStatus(
+                    "Finished Health Connect Data Sync for all selected devices.",
+                    false,
+                    summaryCallback,
+                    mainHandler
+                )
+            } catch (e: Exception) {
+                LOG.error("Error during healthConnectDataSyncImp for Health Connect", e)
+                updateSyncStatus(
+                    "Health Connect Data Sync: " + e.localizedMessage,
+                    false,
+                    summaryCallback,
+                    mainHandler
+                )
+            } finally {
+                onFinished?.run()
             }
-        }).start();
+        }
     }
 
-    private void healthConnectDataSyncImp(final @NonNull Context context, final @NonNull HealthConnectClient healthConnectClient,
-                                          @Nullable BiConsumer<String, Boolean> summaryCallback, @NonNull Handler mainHandler) {
-        ZoneOffset offset = ZonedDateTime.now(TimeZone.getDefault().toZoneId()).getOffset();
-        Prefs prefs = GBApplication.getPrefs();
-        Set<String> selectedDevices = prefs.getStringSet("health_connect_devices_multiselect", new java.util.HashSet<>(20));
+    private suspend fun healthConnectDataSyncImp(
+        context: Context,
+        healthConnectClient: HealthConnectClient,
+        summaryCallback: BiConsumer<String, Boolean>?,
+        mainHandler: Handler,
+        forceFullResync: Boolean
+    ) {
+        val offset = ZonedDateTime.now(TimeZone.getDefault().toZoneId()).offset
+        val prefs = GBApplication.getPrefs()
+        val selectedDevices = prefs.getStringSet("health_connect_devices_multiselect", HashSet(20))
 
-        if (selectedDevices == null || selectedDevices.isEmpty()) {
-            throw new RuntimeException("No devices selected");
+        if (selectedDevices.isNullOrEmpty()) {
+            LOG.warn("No devices selected for Health Connect sync")
+            return
         }
-        DeviceManager manager = GBApplication.app().getDeviceManager();
 
-        long syncIntervalInSeconds = 24 * 60 * 60; // 24 hour chunks
-        long lookBackInSeconds = 24 * 60 * 60; // 24 hours look-back for context
+        val manager = GBApplication.app().deviceManager
+        val syncIntervalInSeconds: Long = 24 * 60 * 60 // 24 hour chunks
+        val lookBackInSeconds: Long = 24 * 60 * 60 // 24 hours look-back for context
 
-        for (final String targetAddress : selectedDevices) {
-            GBDevice gbDevice = manager.getDeviceByAddress(targetAddress);
+        for (targetAddress in selectedDevices) {
+            val gbDevice = manager.getDeviceByAddress(targetAddress)
             if (gbDevice == null) {
-                throw new RuntimeException("Device for address " + targetAddress + " not found");
+                LOG.error("Device for address {} not found", targetAddress)
+                continue
             }
 
-            DeviceCoordinator deviceCoordinator = gbDevice.getDeviceCoordinator();
+            val deviceCoordinator = gbDevice.deviceCoordinator
             if (!deviceCoordinator.supportsActivityTracking(gbDevice)) {
-                LOG.warn("Device {} doesn't provide activity data", gbDevice.getAliasOrName());
-                continue;
+                LOG.warn("Device {} doesn't provide activity data", gbDevice.aliasOrName)
+                continue
             }
 
-            final Metadata metadata = new Metadata(
-                    Metadata.RECORDING_METHOD_UNKNOWN,
-                    "",
-                    new DataOrigin(context.getPackageName()),
-                    Instant.now(),
-                    "",
-                    0L,
-                    new Device(Device.TYPE_UNKNOWN, gbDevice.getType().name(), gbDevice.getModel())
-            );
+            val device = Device(
+                type = when (deviceCoordinator.deviceKind) {
+                    DeviceCoordinator.DeviceKind.WATCH -> Device.TYPE_WATCH
+                    DeviceCoordinator.DeviceKind.FITNESS_BAND -> Device.TYPE_FITNESS_BAND
+                    DeviceCoordinator.DeviceKind.RING -> Device.TYPE_RING
+                    DeviceCoordinator.DeviceKind.SCALE -> Device.TYPE_SCALE
+                    DeviceCoordinator.DeviceKind.CHEST_STRAP -> Device.TYPE_CHEST_STRAP
+                    DeviceCoordinator.DeviceKind.HEAD_MOUNTED -> Device.TYPE_HEAD_MOUNTED
+                    DeviceCoordinator.DeviceKind.SMART_DISPLAY -> Device.TYPE_SMART_DISPLAY
+                    else -> Device.TYPE_UNKNOWN
+                },
+                manufacturer = deviceCoordinator.manufacturer,
+                model = gbDevice.model
+            )
 
-            Instant overallStartTs;
-            Instant overallEndTs;
-            DBHandler db = null;
-            try {
-                db = GBApplication.acquireDB();
-                nodomain.freeyourgadget.gadgetbridge.entities.Device device = DBHelper.getDevice(gbDevice, db.getDaoSession());
-                HealthConnectSyncStateDao syncStateDao = db.getDaoSession().getHealthConnectSyncStateDao();
-                HealthConnectSyncState syncState = syncStateDao.load(device.getId());
-                if (syncState != null) {
-                    overallStartTs = Instant.ofEpochSecond(syncState.getLastSyncTimestamp());
-                } else {
-                    overallStartTs = getFirstSampleTimestamp(deviceCoordinator, gbDevice, db);
-                    if (overallStartTs == null) {
-                        LOG.info("No Health Connect Data found for Device {}", gbDevice.getName());
-                        continue;
-                    }
-                }
-                overallEndTs = getLastSampleTimestamp(deviceCoordinator, gbDevice, db);
-                if (overallEndTs == null) {
-                    LOG.info("No Health Connect Data found for Device {}", gbDevice.getName());
-                    continue;
-                }
-            } catch (Exception e) {
-                LOG.error("Error during initial DBAccess for Health Connect (getFirstSampleTimestamp) for device {}", gbDevice.getName(), e);
-                throw new RuntimeException(e);
-            } finally {
-                if (db != null) {
-                    GBApplication.releaseDB();
-                }
-            }
-
-            if (overallEndTs.isBefore(overallStartTs) || overallEndTs.equals(overallStartTs)) {
-                LOG.info("No new data to sync for device {}", gbDevice.getName());
-                continue;
-            }
-            LOG.info("Overall sync range for {}: {} to {}", gbDevice.getName(), overallStartTs, overallEndTs);
-            Instant currentSliceStartTs = overallStartTs;
-
-            while (currentSliceStartTs.isBefore(overallEndTs)) {
-                Instant currentSliceEndTs = currentSliceStartTs.plusSeconds(syncIntervalInSeconds);
-                if (currentSliceEndTs.isAfter(overallEndTs)) {
-                    currentSliceEndTs = overallEndTs;
-                }
-
-                if (!currentSliceEndTs.isAfter(currentSliceStartTs)) {
-                    break;
-                }
-
-                LOG.info("Processing slice for {}: {} to {}", gbDevice.getName(), currentSliceStartTs, currentSliceEndTs);
-
-                final String summary = "Syncing " + gbDevice.getAliasOrName() + ": " +
-                        DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(ZonedDateTime.ofInstant(currentSliceStartTs, offset)) +
-                        " to " +
-                        DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(ZonedDateTime.ofInstant(currentSliceEndTs, offset));
-                updateSyncStatus(summary, true, summaryCallback, mainHandler);
-
-                DBHandler sliceDb = null;
-                try {
-                    sliceDb = GBApplication.acquireDB();
-                    Instant queryStartTs = currentSliceStartTs.minusSeconds(lookBackInSeconds);
-                    LOG.info("Querying Gadgetbridge DB for {} from {} to {}", gbDevice.getName(), queryStartTs, currentSliceEndTs);
-
-                    logHealthConnectData(healthConnectClient, queryStartTs, currentSliceEndTs);
-                    if (deviceCoordinator.supportsActivityTracking(gbDevice)) {
-                        List<? extends ActivitySample> overlappedSamples = getActivitySamples(sliceDb, gbDevice, (int) queryStartTs.getEpochSecond(), (int) currentSliceEndTs.getEpochSecond());
-                        if (overlappedSamples.isEmpty()) {
-                            LOG.info("Found no overlapped samples in Gadgetbridge DB");
+            for (dataType in HealthConnectDataType.entries) {
+                val (currentDataTypeStartTs, currentDataTypeEndTs) = try {
+                    GBApplication.acquireDB().use { db ->
+                        val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
+                        val syncStateDao = db.daoSession.healthConnectSyncStateDao
+                        val syncState = if (forceFullResync) {
+                            null
                         } else {
-                            LOG.info("Found {} overlapped samples in Gadgetbridge DB. First: {}, Last: {}",
-                                    overlappedSamples.size(),
-                                    overlappedSamples.get(0),
-                                    overlappedSamples.get(overlappedSamples.size() - 1));
+                            syncStateDao.queryBuilder()
+                                .where(
+                                    HealthConnectSyncStateDao.Properties.DeviceId.eq(deviceFromDb.id),
+                                    HealthConnectSyncStateDao.Properties.DataType.eq(dataType.name)
+                                )
+                                .unique()
+                        }
 
-                            if (!overlappedSamples.isEmpty()) {
-                                syncStepsAndHeartRate(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs);
+                        val startTs = if (syncState != null) {
+                            Instant.ofEpochSecond(syncState.lastSyncTimestamp)
+                        } else {
+                            getFirstSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: continue
+                        }
+                        val endTs = getLastSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: continue
+                        startTs to endTs
+                    }
+                } catch (e: Exception) {
+                    LOG.error(
+                        "Error during initial DBAccess for Health Connect for device {} and data type {}",
+                        gbDevice.name,
+                        dataType,
+                        e
+                    )
+                    continue
+                }
+
+                if (currentDataTypeEndTs.isBefore(currentDataTypeStartTs) || currentDataTypeEndTs == currentDataTypeStartTs) {
+                    LOG.info("No new data to sync for device {} and data type {}", gbDevice.name, dataType)
+                    continue
+                }
+
+                val metadata = when (dataType) {
+                    HealthConnectDataType.ACTIVITY -> Metadata.activelyRecorded(device)
+                    else -> Metadata.autoRecorded(device)
+                }
+
+                LOG.info("Overall sync range for {}: {} to {}", gbDevice.name, currentDataTypeStartTs, currentDataTypeEndTs)
+                var currentSliceStartTs = currentDataTypeStartTs
+                while (currentSliceStartTs.isBefore(currentDataTypeEndTs)) {
+                    var currentSliceEndTs = currentSliceStartTs.plusSeconds(syncIntervalInSeconds)
+                    if (currentSliceEndTs.isAfter(currentDataTypeEndTs)) {
+                        currentSliceEndTs = currentDataTypeEndTs
+                    }
+                    if (!currentSliceEndTs.isAfter(currentSliceStartTs)) {
+                        break
+                    }
+                    LOG.info("Processing slice for {}: {} to {}", gbDevice.name, currentSliceStartTs, currentSliceEndTs)
+                    val summary = "Syncing ${gbDevice.aliasOrName} ${dataType.name}: " +
+                            DateTimeFormatter.ISO_LOCAL_DATE_TIME.withZone(ZoneId.systemDefault()).format(currentSliceStartTs) +
+                            " to " +
+                            DateTimeFormatter.ISO_LOCAL_DATE_TIME.withZone(ZoneId.systemDefault()).format(currentSliceEndTs)
+
+                    updateSyncStatus(summary, true, summaryCallback, mainHandler)
+
+                    val queryStartTs = currentSliceStartTs.minusSeconds(lookBackInSeconds)
+                    LOG.info(
+                        "Querying Gadgetbridge DB for {} from {} to {}",
+                        gbDevice.name,
+                        queryStartTs,
+                        currentSliceEndTs
+                    )
+                    logHealthConnectData(healthConnectClient, queryStartTs, currentSliceEndTs)
+
+                    GBApplication.acquireDB().use { db ->
+                        when (dataType) {
+                            HealthConnectDataType.ACTIVITY -> {
+                                val overlappedSamples = getActivitySamples(
+                                    db,
+                                    gbDevice,
+                                    queryStartTs.epochSecond.toInt(),
+                                    currentSliceEndTs.epochSecond.toInt()
+                                )
+                                if (overlappedSamples.isNotEmpty()) {
+                                    syncStepsAndHeartRate(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs)
+                                    syncWorkouts(context, offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                                }
                             }
-
-                            syncWorkouts(context, offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs);
-                            syncSleep(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs);
+                            HealthConnectDataType.SLEEP -> {
+                                val overlappedSamples = getActivitySamples(
+                                    db,
+                                    gbDevice,
+                                    queryStartTs.epochSecond.toInt(),
+                                    currentSliceEndTs.epochSecond.toInt()
+                                )
+                                syncSleep(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                            }
+                            HealthConnectDataType.VO2MAX -> syncVo2Max(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                            HealthConnectDataType.HRV -> syncHrv(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                            HealthConnectDataType.WEIGHT -> syncWeight(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                            HealthConnectDataType.SPO2 -> syncSpo2(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                            HealthConnectDataType.TEMPERATURE -> syncTemperature(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
                         }
                     }
-                    if (deviceCoordinator.supportsVO2Max(gbDevice)) {
-                        syncVo2Max(offset, sliceDb, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs);
-                    }
-                    if (deviceCoordinator.supportsHrvMeasurement(gbDevice)) {
-                        syncHrv(offset, sliceDb, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs);
-                    }
-                    if (deviceCoordinator.supportsWeightMeasurement(gbDevice)) {
-                        syncWeight(offset, sliceDb, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs);
-                    }
-                    if (deviceCoordinator.supportsSpo2(gbDevice)) {
-                        syncSpo2(offset, sliceDb, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs);
-                    }
-                    if (deviceCoordinator.supportsTemperatureMeasurement(gbDevice)) {
-                        syncTemperature(offset, sliceDb, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs);
-                    }
-
-                } catch (Exception e) {
-                    LOG.error("Error during DBAccess or sync for Health Connect slice ({} to {}) for device {}", currentSliceStartTs, currentSliceEndTs, gbDevice.getName(), e);
-                } finally {
-                    if (sliceDb != null) {
-                        GBApplication.releaseDB();
-                    }
+                    currentSliceStartTs = currentSliceEndTs
                 }
-                currentSliceStartTs = currentSliceEndTs;
-            }
-
-            try {
-                db = GBApplication.acquireDB();
-                nodomain.freeyourgadget.gadgetbridge.entities.Device device = DBHelper.getDevice(gbDevice, db.getDaoSession());
-                HealthConnectSyncStateDao syncStateDao = db.getDaoSession().getHealthConnectSyncStateDao();
-                HealthConnectSyncState syncState = new HealthConnectSyncState(device.getId(), overallEndTs.getEpochSecond(), overallEndTs.getEpochSecond());
-                LOG.info("Updating sync state for {} to {}", gbDevice.getName(), overallEndTs);
-                syncStateDao.insertOrReplace(syncState);
-            } catch (Exception e) {
-                LOG.error("Error updating Health Connect sync state for device {}", gbDevice.getName(), e);
-            } finally {
-                if (db != null) {
-                    GBApplication.releaseDB();
-                }
-            }
-        }
-    }
-
-    private static List<? extends ActivitySample> getActivitySamples(DBHandler db, GBDevice device, int tsFrom, int tsTo) {
-        SampleProvider<? extends ActivitySample> provider = device.getDeviceCoordinator().getSampleProvider(device, db.getDaoSession());
-        return provider.getAllActivitySamples(tsFrom, tsTo);
-    }
-    private static Instant getFirstSampleTimestamp(DeviceCoordinator deviceCoordinator, GBDevice device, DBHandler db) {
-        SampleProvider<? extends ActivitySample> provider = deviceCoordinator.getSampleProvider(device, db.getDaoSession());
-        ActivitySample firstSample = provider.getFirstActivitySample();
-        if (firstSample == null) {
-            return null;
-        }
-        return Instant.ofEpochSecond(firstSample.getTimestamp());
-    }
-    private static Instant getLastSampleTimestamp(DeviceCoordinator deviceCoordinator, GBDevice device, DBHandler db) {
-        SampleProvider<? extends ActivitySample> provider = deviceCoordinator.getSampleProvider(device, db.getDaoSession());
-        ActivitySample lastSample = provider.getLatestActivitySample();
-        if (lastSample == null) {
-            return null;
-        }
-        return Instant.ofEpochSecond(lastSample.getTimestamp());
-    }
-
-    private final static int CHUNK_SIZE = 200;
-
-    private static void insertRecordsWithLatch(List<Record> records, HealthConnectClient healthConnectClient, String logContext) {
-        if (records.isEmpty()) {
-            return;
-        }
-        CountDownLatch latch = new CountDownLatch(1);
-        healthConnectClient.insertRecords(records, new Continuation<>() {
-            @NotNull
-            @Override
-            public CoroutineContext getContext() {
-                return EmptyCoroutineContext.INSTANCE;
-            }
-
-            @Override
-            public void resumeWith(@NotNull Object o) {
-                latch.countDown();
-            }
-        });
-        try {
-            latch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private static void syncStepsAndHeartRate(ZoneOffset offset, List<? extends ActivitySample> deviceSamples,
-                                              HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart) {
-
-        final List<ActivitySample> cleanedStepSamples = new ArrayList<>(deviceSamples.size());
-        for (final ActivitySample sample : deviceSamples) {
-            if (sample.getSteps() > 0) {
-                cleanedStepSamples.add(sample);
-            }
-        }
-        LOG.info("Processing {} samples for steps", cleanedStepSamples.size());
-        if (!cleanedStepSamples.isEmpty()) {
-            LOG.debug("First step sample: {}", cleanedStepSamples.get(0));
-            LOG.debug("Last step sample: {}", cleanedStepSamples.get(cleanedStepSamples.size() - 1));
-        }
-
-        final List<Record> stepsRecordList = new ArrayList<>(cleanedStepSamples.size());
-        final ListIterator<ActivitySample> stepIterator = cleanedStepSamples.listIterator();
-        ActivitySample lastSample = null;
-        if (stepIterator.hasNext()) {
-            lastSample = stepIterator.next();
-        }
-        while (stepIterator.hasNext()) {
-            ActivitySample sample = stepIterator.next();
-            if (lastSample != null) {
-                Instant startTs = Instant.ofEpochSecond(lastSample.getTimestamp());
-                Instant endTs = Instant.ofEpochSecond(sample.getTimestamp());
-                long stepDelta = sample.getSteps() - lastSample.getSteps();
-                if (endTs.isAfter(startTs) && stepDelta > 0 && endTs.isAfter(sliceStart)) {
-                    stepsRecordList.add(new StepsRecord(startTs, offset, endTs, offset, stepDelta, metadata));
-                }
-            }
-            lastSample = sample;
-        }
-        cleanedStepSamples.clear();
-
-        final int stepsLength = stepsRecordList.size();
-        for (int start = 0; start < stepsLength; start += CHUNK_SIZE) {
-            final int end = Math.min(start + CHUNK_SIZE, stepsLength);
-            insertRecordsWithLatch(stepsRecordList.subList(start, end), healthConnectClient, "steps");
-        }
-
-        final List<ActivitySample> cleanedHeartrateSamples = new ArrayList<>(deviceSamples.size());
-        for (final ActivitySample sample : deviceSamples) {
-            if (sample.getHeartRate() > 0 && sample.getHeartRate() < 255) {
-                cleanedHeartrateSamples.add(sample);
-            }
-        }
-        LOG.info("Processing {} samples for heart rate", cleanedHeartrateSamples.size());
-        if (!cleanedHeartrateSamples.isEmpty()) {
-            LOG.debug("First heart rate sample: {}", cleanedHeartrateSamples.get(0));
-            LOG.debug("Last heart rate sample: {}", cleanedHeartrateSamples.get(cleanedHeartrateSamples.size() - 1));
-        }
-
-
-        if (cleanedHeartrateSamples.isEmpty()) {
-            return;
-        }
-
-        final List<Record> heartRateRecordList = new ArrayList<>();
-        List<HeartRateRecord.Sample> currentSamples = new ArrayList<>();
-        ActivitySample previousSample = null;
-
-        for (final ActivitySample currentSample : cleanedHeartrateSamples) {
-            if (previousSample != null) {
-                Instant prevTimestamp = Instant.ofEpochSecond(previousSample.getTimestamp());
-                Instant currentTimestamp = Instant.ofEpochSecond(currentSample.getTimestamp());
-
-                boolean newDay = !ZonedDateTime.ofInstant(prevTimestamp, offset).toLocalDate().equals(ZonedDateTime.ofInstant(currentTimestamp, offset).toLocalDate());
-                boolean gapTooLong = currentTimestamp.getEpochSecond() - prevTimestamp.getEpochSecond() > 15 * 60;
-
-                if (newDay || gapTooLong || currentSamples.size() >= 1000) {
-                    if (!currentSamples.isEmpty()) {
-                        Instant recordStartTime = currentSamples.get(0).getTime();
-                        Instant recordEndTime = currentSamples.get(currentSamples.size() - 1).getTime();
-                        if (recordEndTime.isAfter(recordStartTime) && recordEndTime.isAfter(sliceStart)) {
-                            heartRateRecordList.add(new HeartRateRecord(recordStartTime, offset, recordEndTime, offset, new ArrayList<>(currentSamples), metadata));
-                        }
-                    }
-                    currentSamples.clear();
-                }
-            }
-            currentSamples.add(new HeartRateRecord.Sample(Instant.ofEpochSecond(currentSample.getTimestamp()), currentSample.getHeartRate()));
-            previousSample = currentSample;
-        }
-
-        // Add the last batch of samples
-        if (!currentSamples.isEmpty()) {
-            Instant recordStartTime = currentSamples.get(0).getTime();
-            Instant recordEndTime = currentSamples.get(currentSamples.size() - 1).getTime();
-            if (recordEndTime.isAfter(recordStartTime) && recordEndTime.isAfter(sliceStart)) {
-                heartRateRecordList.add(new HeartRateRecord(recordStartTime, offset, recordEndTime, offset, currentSamples, metadata));
-            }
-        }
-
-
-        final int heartLength = heartRateRecordList.size();
-        for (int start = 0; start < heartLength; start += CHUNK_SIZE) {
-            final int end = Math.min(start + CHUNK_SIZE, heartLength);
-            insertRecordsWithLatch(heartRateRecordList.subList(start, end), healthConnectClient, "heart rate");
-        }
-    }
-
-    private void syncWorkouts(Context context, ZoneOffset offset, List<? extends ActivitySample> deviceSamples, HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart, Instant sliceEnd) {
-        StepAnalysis stepAnalysis = new StepAnalysis();
-        List<ActivitySession> workouts = stepAnalysis.calculateStepSessions(deviceSamples);
-        LOG.info("Found {} potential workouts", workouts.size());
-
-        for (ActivitySession workout : workouts) {
-            Instant workoutStart = workout.getStartTime().toInstant();
-            Instant workoutEnd = workout.getEndTime().toInstant();
-            // Sync sessions that overlap with the current slice
-            if (workoutStart.isBefore(sliceEnd) && workoutEnd.isAfter(sliceStart)) {
-                LOG.info("Syncing workout: {}", workout);
-                Instant start = workout.getStartTime().toInstant();
-                Instant end = workout.getEndTime().toInstant();
-
-                List<Record> records = new ArrayList<>();
-                records.add(new ExerciseSessionRecord(
-                        start, offset,
-                        end, offset,
-                        metadata,
-                        mapActivityKindToExerciseType(workout.getActivityKind()),
-                        workout.getActivityKind().getLabel(context)
-                ));
-
-                if (workout.getDistance() > 0) {
-                    records.add(new DistanceRecord(start, offset, end, offset,
-                            Length.meters(workout.getDistance()), metadata));
-                }
-                insertRecordsWithLatch(records, healthConnectClient, "workout");
-            } else {
-                LOG.debug("Skipping workout outside of slice: {}", workout);
-            }
-        }
-    }
-
-    private int mapActivityKindToExerciseType(ActivityKind activityKind) {
-        return switch (activityKind) {
-            case RUNNING -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING;
-            case WALKING -> ExerciseSessionRecord.EXERCISE_TYPE_WALKING;
-            case SWIMMING -> ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL;
-            case CYCLING -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING;
-            default -> ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT;
-        };
-    }
-
-    private void syncSleep(ZoneOffset offset, List<? extends ActivitySample> deviceSamples,
-                           HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart, Instant sliceEnd) {
-        if (deviceSamples.isEmpty()) {
-            return;
-        }
-
-        List<List<ActivitySample>> sleepSessions = new ArrayList<>();
-        List<ActivitySample> currentSession = new ArrayList<>();
-
-        // Group samples into sessions
-        ActivitySample lastSample = null;
-        for (ActivitySample sample : deviceSamples) {
-            if (isSleep(sample)) {
-                if (lastSample != null) {
-                    long timeDiff = sample.getTimestamp() - lastSample.getTimestamp();
-                    if (timeDiff > SleepAnalysis.MAX_WAKE_PHASE_LENGTH) {
-                        if (currentSession.stream().mapToLong(ActivitySample::getTimestamp).max().orElse(0) -
-                                currentSession.stream().mapToLong(ActivitySample::getTimestamp).min().orElse(0)
-                                > SleepAnalysis.MIN_SESSION_LENGTH) {
-                            sleepSessions.add(new ArrayList<>(currentSession));
-                        }
-                        currentSession.clear();
-                    }
-                }
-                currentSession.add(sample);
-            } else {
-                if (currentSession.stream().mapToLong(ActivitySample::getTimestamp).max().orElse(0) -
-                        currentSession.stream().mapToLong(ActivitySample::getTimestamp).min().orElse(0)
-                        > SleepAnalysis.MIN_SESSION_LENGTH) {
-                    sleepSessions.add(new ArrayList<>(currentSession));
-                }
-                currentSession.clear();
-            }
-            lastSample = sample;
-        }
-        if (currentSession.stream().mapToLong(ActivitySample::getTimestamp).max().orElse(0) -
-                currentSession.stream().mapToLong(ActivitySample::getTimestamp).min().orElse(0)
-                > SleepAnalysis.MIN_SESSION_LENGTH) {
-            sleepSessions.add(currentSession);
-        }
-
-        LOG.info("Found {} potential sleep sessions", sleepSessions.size());
-
-        for (List<ActivitySample> sessionSamples : sleepSessions) {
-            if (sessionSamples.isEmpty() || sessionSamples.size() < 2) continue;
-
-            Instant sessionStart = Instant.ofEpochSecond(sessionSamples.get(0).getTimestamp());
-            Instant sessionEnd = Instant.ofEpochSecond(sessionSamples.get(sessionSamples.size() - 1).getTimestamp());
-
-            if (sessionStart.isBefore(sliceEnd) && sessionEnd.isAfter(sliceStart)) {
-
-                LOG.info("Syncing sleep session from {} to {}", sessionStart, sessionEnd);
-
-                List<SleepSessionRecord.Stage> stages = new ArrayList<>();
-                if (sessionSamples.size() > 1) {
-                    for (int i = 0; i < sessionSamples.size() - 1; ) {
-                        int stageType = mapActivityKindToSleepStage(sessionSamples.get(i).getKind());
-                        int j = i + 1;
-                        while(j < sessionSamples.size() -1 && mapActivityKindToSleepStage(sessionSamples.get(j).getKind()) == stageType) {
-                            j++;
-                        }
-                        Instant stageStartInstant = Instant.ofEpochSecond(sessionSamples.get(i).getTimestamp());
-                        Instant stageEndInstant = Instant.ofEpochSecond(sessionSamples.get(j).getTimestamp());
-                        if (stageType != SleepSessionRecord.STAGE_TYPE_UNKNOWN && stageEndInstant.isAfter(stageStartInstant)) {
-                            stages.add(new SleepSessionRecord.Stage(stageStartInstant, stageEndInstant, stageType));
-                        }
-                        i = j;
-                    }
-                }
-
-                if (stages.isEmpty()) {
-                    LOG.warn("No sleep stages found for session");
-                    continue;
-                }
-
-                // Adjust the start and end times to match the stages
-                Instant recordStart = stages.get(0).getStartTime();
-                Instant recordEnd = stages.get(stages.size() - 1).getEndTime();
-
                 try {
-                    SleepSessionRecord sessionRecord = new SleepSessionRecord(
-                            recordStart, offset,
-                            recordEnd, offset,
-                            metadata,
-                            "Sleep Session",
-                            null, // notes
-                            stages
-                    );
-                    insertRecordsWithLatch(List.of(sessionRecord), healthConnectClient, "sleep session");
-                } catch (IllegalArgumentException e) {
-                    LOG.error("Could not create SleepSessionRecord for session", e);
-                }
-            } else {
-                LOG.debug("Skipping sleep session outside of slice");
-            }
-        }
-    }
-
-    private boolean isSleep(ActivitySample sample) {
-        return sample.getKind() == ActivityKind.DEEP_SLEEP ||
-                sample.getKind() == ActivityKind.LIGHT_SLEEP ||
-                sample.getKind() == ActivityKind.REM_SLEEP ||
-                sample.getKind() == ActivityKind.AWAKE_SLEEP;
-    }
-
-    private int mapActivityKindToSleepStage(ActivityKind activityKind) {
-        if (activityKind == ActivityKind.DEEP_SLEEP) {
-            return SleepSessionRecord.STAGE_TYPE_DEEP;
-        } else if (activityKind == ActivityKind.LIGHT_SLEEP) {
-            return SleepSessionRecord.STAGE_TYPE_LIGHT;
-        } else if (activityKind == ActivityKind.REM_SLEEP) {
-            return SleepSessionRecord.STAGE_TYPE_REM;
-        } else if (activityKind == ActivityKind.AWAKE_SLEEP) {
-            return SleepSessionRecord.STAGE_TYPE_AWAKE;
-        }
-        return SleepSessionRecord.STAGE_TYPE_UNKNOWN;
-    }
-
-    private void syncVo2Max(ZoneOffset offset, DBHandler db, GBDevice gbDevice, HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart, Instant sliceEnd) {
-        TimeSampleProvider<? extends Vo2MaxSample> provider = gbDevice.getDeviceCoordinator().getVo2MaxSampleProvider(gbDevice, db.getDaoSession());
-        if (provider == null) return;
-        List<? extends Vo2MaxSample> samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli());
-        LOG.info("Found {} vo2max samples", samples.size());
-        List<Record> records = new ArrayList<>();
-        for (Vo2MaxSample sample : samples) {
-            Instant timestamp = Instant.ofEpochMilli(sample.getTimestamp());
-            records.add(new Vo2MaxRecord(
-                    timestamp,
-                    offset,
-                    metadata,
-                    Volume.milliliters(sample.getValue()).getMilliliters(),
-                    Vo2MaxRecord.MEASUREMENT_METHOD_METABOLIC_CART
-            ));
-        }
-        insertRecordsWithLatch(records, healthConnectClient, "vo2max");
-    }
-
-    private void syncHrv(ZoneOffset offset, DBHandler db, GBDevice gbDevice, HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart, Instant sliceEnd) {
-        DeviceCoordinator coordinator = gbDevice.getDeviceCoordinator();
-        TimeSampleProvider<? extends HrvSummarySample> summaryProvider = coordinator.getHrvSummarySampleProvider(gbDevice, db.getDaoSession());
-
-        List<Record> records = new ArrayList<>();
-
-        if (summaryProvider != null) {
-            List<? extends HrvSummarySample> summarySamples = summaryProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli());
-            if (!summarySamples.isEmpty()) {
-                LOG.info("Found {} hrv summary samples", summarySamples.size());
-                for (HrvSummarySample sample : summarySamples) {
-                    if (sample.getLastNightAverage() > 0) {
-                        Instant timestamp = Instant.ofEpochMilli(sample.getTimestamp());
-                        records.add(new HeartRateVariabilityRmssdRecord(
-                                timestamp,
-                                offset,
-                                sample.getLastNightAverage(),
-                                metadata
-                        ));
+                    GBApplication.acquireDB().use { db ->
+                        val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
+                        val syncStateDao = db.daoSession.healthConnectSyncStateDao
+                        val syncState = nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncState(
+                            deviceFromDb.id,
+                            dataType.name,
+                            currentDataTypeEndTs.epochSecond
+                        )
+                        LOG.info("Updating sync state for {} and data type {} to {}", gbDevice.name, dataType, currentDataTypeEndTs)
+                        syncStateDao.insertOrReplace(syncState)
                     }
+                } catch (e: Exception) {
+                    LOG.error("Error updating Health Connect sync state for device {}", gbDevice.name, e)
                 }
             }
         }
+    }
 
-        if (records.isEmpty()) {
-            TimeSampleProvider<? extends HrvValueSample> valueProvider = coordinator.getHrvValueSampleProvider(gbDevice, db.getDaoSession());
-            if (valueProvider != null) {
-                List<? extends HrvValueSample> valueSamples = valueProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli());
-                if (!valueSamples.isEmpty()) {
-                    LOG.info("Found {} hrv value samples", valueSamples.size());
-                    double averageHrv = valueSamples.stream()
-                            .mapToInt(HrvValueSample::getValue)
-                            .average()
-                            .orElse(0.0);
+    companion object {
+        private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
+        private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss")
+        internal const val CHUNK_SIZE = 200
 
-                    if (averageHrv > 0) {
-                        Instant firstSampleTime = Instant.ofEpochMilli(valueSamples.get(0).getTimestamp());
-                        records.add(new HeartRateVariabilityRmssdRecord(
-                                firstSampleTime,
-                                offset,
-                                averageHrv,
-                                metadata
-                        ));
-                    }
+        @JvmStatic
+        fun healthConnectInit(context: Context?): HealthConnectClient? {
+            if (context == null) return null
+            return when (HealthConnectClient.getSdkStatus(context)) {
+                HealthConnectClient.SDK_UNAVAILABLE -> {
+                    GB.toast(
+                        context,
+                        "Health Connect not supported on this Android Version",
+                        Toast.LENGTH_LONG,
+                        GB.ERROR
+                    )
+                    GB.toast(context, R.string.health_connect_unsupported, Toast.LENGTH_LONG, GB.ERROR)
+                    null
                 }
-            }
-        }
-
-        insertRecordsWithLatch(records, healthConnectClient, "hrv");
-    }
-
-    private void syncWeight(ZoneOffset offset, DBHandler db, GBDevice gbDevice, HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart, Instant sliceEnd) {
-        TimeSampleProvider<? extends WeightSample> provider = gbDevice.getDeviceCoordinator().getWeightSampleProvider(gbDevice, db.getDaoSession());
-        if (provider == null) return;
-        List<? extends WeightSample> samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli());
-        LOG.info("Found {} weight samples", samples.size());
-        List<Record> records = new ArrayList<>();
-        for (WeightSample sample : samples) {
-            Instant timestamp = Instant.ofEpochMilli(sample.getTimestamp());
-            records.add(new WeightRecord(
-                    timestamp,
-                    offset,
-                    Mass.kilograms(sample.getWeightKg()),
-                    metadata
-            ));
-        }
-        insertRecordsWithLatch(records, healthConnectClient, "weight");
-    }
-    private void syncSpo2(ZoneOffset offset, DBHandler db, GBDevice gbDevice, HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart, Instant sliceEnd) {
-        TimeSampleProvider<? extends Spo2Sample> provider = gbDevice.getDeviceCoordinator().getSpo2SampleProvider(gbDevice, db.getDaoSession());
-        if (provider == null) return;
-        List<? extends Spo2Sample> samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli());
-        LOG.info("Found {} spo2 samples", samples.size());
-        List<Record> records = new ArrayList<>();
-        for (Spo2Sample sample : samples) {
-            Instant timestamp = Instant.ofEpochMilli(sample.getTimestamp());
-            records.add(new OxygenSaturationRecord(
-                    timestamp,
-                    offset,
-                    new Percentage(sample.getSpo2()),
-                    metadata
-            ));
-        }
-        insertRecordsWithLatch(records, healthConnectClient, "spo2");
-    }
-
-    private void syncTemperature(ZoneOffset offset, DBHandler db, GBDevice gbDevice, HealthConnectClient healthConnectClient, Metadata metadata, Instant sliceStart, Instant sliceEnd) {
-        TimeSampleProvider<? extends TemperatureSample> provider = gbDevice.getDeviceCoordinator().getTemperatureSampleProvider(gbDevice, db.getDaoSession());
-        if (provider == null) return;
-        List<? extends TemperatureSample> samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli());
-        LOG.info("Found {} temperature samples", samples.size());
-
-        if (samples.isEmpty()) {
-            return;
-        }
-
-        List<Record> records = new ArrayList<>();
-
-        for (int i = 0; i < samples.size(); ) {
-            TemperatureSample startSample = samples.get(i);
-            int j = i + 1;
-            while (j < samples.size() && samples.get(j).getTemperature() == startSample.getTemperature()) {
-                j++;
-            }
-            // Now we have a group from i to j-1
-            Instant timestamp = Instant.ofEpochMilli(startSample.getTimestamp());
-            int measurementLocation = Integer.parseInt(GBApplication.getPrefs().getString(GBPrefs.HEALTH_CONNECT_BODY_TEMPERATURE_MEASUREMENT_LOCATION, "3"));
-            records.add(new BodyTemperatureRecord(
-                    timestamp,
-                    offset,
-                    metadata,
-                    Temperature.celsius(startSample.getTemperature()),
-                    measurementLocation
-            ));
-            i = j; // Move to the next group
-        }
-
-        insertRecordsWithLatch(records, healthConnectClient, "temperature");
-    }
-
-    private void logHealthConnectData(HealthConnectClient healthConnectClient, Instant start, Instant end) {
-        LOG.info("--- Logging existing Health Connect data from {} to {} ---", start, end);
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(stepsRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "Steps");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(heartrateRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "HeartRate");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(exerciseSessionRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "ExerciseSession");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(sleepSessionRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "SleepSession");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(vo2MaxRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "Vo2Max");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(hrvRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "HRV");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(weightRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "Weight");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(spo2RecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "SpO2");
-        logRecords(healthConnectClient, new ReadRecordsRequest<>(bodyTemperatureRecordKClass, TimeRangeFilter.between(start, end), Collections.emptySet(), false, 1000, null), "Temperature");
-        LOG.info("--- Finished logging existing HealthConnect data ---");
-    }
-
-    private <T extends Record> void logRecords(HealthConnectClient healthConnectClient, ReadRecordsRequest<T> request, String recordType) {
-        CountDownLatch latch = new CountDownLatch(1);
-        healthConnectClient.readRecords(request, new Continuation<>() {
-            @NotNull
-            @Override
-            public CoroutineContext getContext() {
-                return EmptyCoroutineContext.INSTANCE;
-            }
-
-            @SuppressWarnings("unchecked")
-            @Override
-            public void resumeWith(@NotNull Object o) {
-                if (o instanceof Result.Failure) {
-                    LOG.error("Error reading {} records from Health Connect", recordType, ((Result.Failure) o).exception);
-                } else {
-                    ReadRecordsResponse<T> response = (ReadRecordsResponse<T>) o;
-                    List<T> records = response.getRecords();
-                    LOG.info("Found {} {} records in Health Connect:", records.size(), recordType);
-                    if (!records.isEmpty()) {
-                        LOG.debug("First record: {}", records.get(0));
-                        LOG.debug("Last record: {}", records.get(records.size() - 1));
-                    }
+                HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
+                    GB.toast(context, R.string.health_connect_update_required, Toast.LENGTH_LONG, GB.ERROR)
+                    null
                 }
-                latch.countDown();
+                else -> HealthConnectClient.getOrCreate(context)
             }
-        });
-        try {
-            latch.await();
-        } catch (InterruptedException e) {
-            LOG.error("Interrupted while waiting for Health Connect record read", e);
-            Thread.currentThread().interrupt();
+        }
+
+        internal fun getActivitySamples(db: DBHandler, device: GBDevice, tsFrom: Int, tsTo: Int): List<ActivitySample> {
+            val provider = device.deviceCoordinator.getSampleProvider(device, db.daoSession)
+            return provider.getAllActivitySamples(tsFrom, tsTo)
+        }
+
+        private fun getFirstSampleTimestamp(
+            deviceCoordinator: DeviceCoordinator,
+            device: GBDevice,
+            db: DBHandler,
+            dataType: HealthConnectDataType
+        ): Instant? {
+            // Special handling for HRV which has two potential dedicated providers
+            if (dataType == HealthConnectDataType.HRV) {
+                val summaryProvider = deviceCoordinator.getHrvSummarySampleProvider(device, db.daoSession)
+                val valueProvider = deviceCoordinator.getHrvValueSampleProvider(device, db.daoSession)
+
+                // These providers return samples with timestamps in MILLISECONDS
+                val summaryTsMilli = summaryProvider?.firstSample?.timestamp?.takeIf { it > 0 }
+                val valueTsMilli = valueProvider?.firstSample?.timestamp?.takeIf { it > 0 }
+
+                val earliestMilli = when {
+                    summaryTsMilli != null && valueTsMilli != null -> minOf(summaryTsMilli, valueTsMilli)
+                    summaryTsMilli != null -> summaryTsMilli
+                    else -> valueTsMilli
+                }
+                return earliestMilli?.let { Instant.ofEpochMilli(it) }
+            }
+
+            val provider = getProviderForDataType(deviceCoordinator, device, db, dataType)
+
+            return when (provider) {
+                is TimeSampleProvider<*> -> {
+                    // Dedicated providers for Spo2, Temp, Weight etc. use TimeSample with MILLISECOND timestamp
+                    provider.firstSample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
+                }
+                is AbstractSampleProvider<*> -> {
+                    // General provider for Activity/Sleep uses ActivitySample with SECOND timestamp
+                    provider.firstActivitySample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it.toLong()) }
+                }
+                else -> null
+            }
+        }
+
+        private fun getLastSampleTimestamp(
+            deviceCoordinator: DeviceCoordinator,
+            device: GBDevice,
+            db: DBHandler,
+            dataType: HealthConnectDataType
+        ): Instant? {
+             if (dataType == HealthConnectDataType.HRV) {
+                val summaryProvider = deviceCoordinator.getHrvSummarySampleProvider(device, db.daoSession)
+                val valueProvider = deviceCoordinator.getHrvValueSampleProvider(device, db.daoSession)
+
+                // These providers return samples with timestamps in MILLISECONDS
+                val summaryTsMilli = summaryProvider?.latestSample?.timestamp?.takeIf { it > 0 }
+                val valueTsMilli = valueProvider?.latestSample?.timestamp?.takeIf { it > 0 }
+
+                val latestMilli = when {
+                    summaryTsMilli != null && valueTsMilli != null -> maxOf(summaryTsMilli, valueTsMilli)
+                    summaryTsMilli != null -> summaryTsMilli
+                    else -> valueTsMilli
+                }
+                return latestMilli?.let { Instant.ofEpochMilli(it) }
+            }
+            val provider = getProviderForDataType(deviceCoordinator, device, db, dataType)
+            return when (provider) {
+                is TimeSampleProvider<*> -> {
+                    // Dedicated providers for Spo2, Temp, Weight etc. use TimeSample with MILLISECOND timestamp
+                    provider.latestSample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
+                }
+                is AbstractSampleProvider<*> -> {
+                    // General provider for Activity/Sleep uses ActivitySample with SECOND timestamp
+                    provider.latestActivitySample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it.toLong()) }
+                }
+                else -> null
+            }
+        }
+
+        private fun getProviderForDataType(
+            coordinator: DeviceCoordinator,
+            device: GBDevice,
+            db: DBHandler,
+            dataType: HealthConnectDataType
+        ): Any? {
+            return when (dataType) {
+                HealthConnectDataType.ACTIVITY, HealthConnectDataType.SLEEP -> coordinator.getSampleProvider(device, db.daoSession)
+                HealthConnectDataType.VO2MAX -> coordinator.getVo2MaxSampleProvider(device, db.daoSession)
+                HealthConnectDataType.HRV -> coordinator.getHrvSummarySampleProvider(device, db.daoSession) ?: coordinator.getHrvValueSampleProvider(device, db.daoSession)
+                HealthConnectDataType.WEIGHT -> coordinator.getWeightSampleProvider(device, db.daoSession)
+                HealthConnectDataType.SPO2 -> coordinator.getSpo2SampleProvider(device, db.daoSession) ?: coordinator.getSampleProvider(device, db.daoSession)
+                HealthConnectDataType.TEMPERATURE -> coordinator.getTemperatureSampleProvider(device, db.daoSession) ?: coordinator.getSampleProvider(device, db.daoSession)
+            }
+        }
+
+        internal suspend fun insertRecords(records: List<Record>, healthConnectClient: HealthConnectClient) {
+            if (records.isEmpty()) {
+                return
+            }
+            try {
+                healthConnectClient.insertRecords(records)
+            } catch (e: Exception) {
+                LOG.error("Error inserting records into Health Connect", e)
+            }
+        }
+
+        private suspend fun logHealthConnectData(
+            healthConnectClient: HealthConnectClient,
+            start: Instant,
+            end: Instant
+        ) {
+            LOG.info("--- Logging existing Health Connect data from {} to {} ---", start, end)
+            logRecords<StepsRecord>(healthConnectClient, ReadRecordsRequest(StepsRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Steps")
+            logRecords<HeartRateRecord>(healthConnectClient, ReadRecordsRequest(HeartRateRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "HeartRate")
+            logRecords<ExerciseSessionRecord>(healthConnectClient, ReadRecordsRequest(ExerciseSessionRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "ExerciseSession")
+            logRecords<SleepSessionRecord>(healthConnectClient, ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "SleepSession")
+            logRecords<Vo2MaxRecord>(healthConnectClient, ReadRecordsRequest(Vo2MaxRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Vo2Max")
+            logRecords<HeartRateVariabilityRmssdRecord>(healthConnectClient, ReadRecordsRequest(HeartRateVariabilityRmssdRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "HRV")
+            logRecords<WeightRecord>(healthConnectClient, ReadRecordsRequest(WeightRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Weight")
+            logRecords<OxygenSaturationRecord>(healthConnectClient, ReadRecordsRequest(OxygenSaturationRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "SpO2")
+            logRecords<BodyTemperatureRecord>(healthConnectClient, ReadRecordsRequest(BodyTemperatureRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Temperature")
+            LOG.info("--- Finished logging existing HealthConnect data ---")
+        }
+
+        private suspend fun <T : Record> logRecords(
+            healthConnectClient: HealthConnectClient,
+            request: ReadRecordsRequest<T>,
+            recordType: String
+        ) {
+            try {
+                val response = healthConnectClient.readRecords(request)
+                LOG.info("Found {} {} records in Health Connect:", response.records.size, recordType)
+                if (response.records.isNotEmpty()) {
+                    LOG.debug("First record: {}", response.records.first())
+                    LOG.debug("Last record: {}", response.records.last())
+                }
+            } catch (e: Exception) {
+                LOG.error("Error reading $recordType records from Health Connect", e)
+            }
         }
     }
 }

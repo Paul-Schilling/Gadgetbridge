@@ -13,7 +13,7 @@
     GNU Affero General Public License for more details.
 
     You should have received a copy of the GNU Affero General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>. 
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 package nodomain.freeyourgadget.gadgetbridge.activities.preferences;
 
@@ -22,8 +22,8 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.TextUtils;
 
-import androidx.annotation.NonNull;
 import androidx.health.connect.client.HealthConnectClient;
+import androidx.lifecycle.LifecycleKt;
 import androidx.preference.EditTextPreference;
 import androidx.preference.MultiSelectListPreference;
 import androidx.preference.Preference;
@@ -32,7 +32,6 @@ import androidx.preference.SwitchPreferenceCompat;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 
-import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,10 +39,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
+import kotlin.Unit;
 import kotlin.coroutines.Continuation;
-import kotlin.coroutines.CoroutineContext;
+import kotlinx.coroutines.BuildersKt;
+import kotlinx.coroutines.CoroutineStart;
 import kotlinx.coroutines.Dispatchers;
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
@@ -79,59 +79,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.health_connect_preferences, rootKey);
 
-            final Preference healthConnectEnabledPref = findPreference(GBPrefs.HEALTH_CONNECT_ENABLED);
-            if (healthConnectEnabledPref != null) {
-                // (I don't know what Kotlin Continuation are used for, but they are needed
-                Continuation<Set<String>> continuationString = new Continuation<Set<String>>() {
-                    @NotNull
-                    @Override
-                    public CoroutineContext getContext() {
-                        return (CoroutineContext) Dispatchers.getDefault();
-                    }
-
-                    public void resumeWith(@NonNull Object e) {
-
-                    }
-                };
-                HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(getContext());
-                if (healthConnectClient == null) {
-                    healthConnectEnabledPref.setEnabled(false);
-                    LOG.warn("Health Connect Client could not be initialized, disabling Health Connect preferences");
-                    return;
-                }
-                Set<String> grantedPermissions = (Set<String>) healthConnectClient.getPermissionController().getGrantedPermissions(continuationString);
-                if (grantedPermissions == null) {
-                    LOG.warn("Health Connect Client returned null for granted permissions, disabling Health Connect preferences");
-                    healthConnectEnabledPref.setEnabled(false);
-                    return;
-                }
-
-                healthConnectEnabledPref.setOnPreferenceChangeListener((preference, exportHealthConnectEnabled) -> {
-                    if ((boolean) exportHealthConnectEnabled) {
-                        if (!grantedPermissions.containsAll(healthConnectUtils.requiredHealthConnectPermissions)) {
-                            // If we weren't enabled at some point already, show Permission screen
-                            healthConnectUtils.activityResultLauncher.launch(healthConnectUtils.requiredHealthConnectPermissions);
-                        }
-                        scheduleHealthConnectSyncWorker();
-                    } else {
-                        // Cancel the periodic sync worker
-                        WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
-                    }
-                    return true;
-                });
-
-                if (grantedPermissions.containsAll(healthConnectUtils.requiredHealthConnectPermissions)) {
-                    healthConnectEnabledPref.setEnabled(false);
-                } else {
-                    healthConnectEnabledPref.setEnabled(true);
-                    SharedPreferences.Editor editor = GBApplication.getPrefs().getPreferences().edit();
-                    editor.putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false);
-                    editor.apply();
-                    findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SYNC).setVisible(false);
-                    findPreference(GBPrefs.HEALTH_CONNECT_SYNC_STATUS).setVisible(false);
-                    findPreference(GBPrefs.HEALTH_CONNECT_DISABLE_NOTICE).setVisible(false);
-                }
-            }
+            setupHealthConnectSwitch();
 
             final EditTextPreference healthConnectSyncIntervalPref = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_INTERVAL);
             if (healthConnectSyncIntervalPref != null) {
@@ -206,7 +154,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                             GBApplication.getPrefs().getPreferences().edit().putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, summary).apply();
                         }
                         healthConnectManualSync.setEnabled(!inProgress);
-                    });
+                    }, null);
                     return true;
                 });
             }
@@ -227,6 +175,61 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                 selectedDevicesPref.setEntryValues(deviceMACs.toArray(new String[0]));
                 selectedDevicesPref.setEntries(deviceNames.toArray(new String[0]));
             }
+        }
+
+        private void setupHealthConnectSwitch() {
+            final Preference healthConnectEnabledPref = findPreference(GBPrefs.HEALTH_CONNECT_ENABLED);
+            if (healthConnectEnabledPref == null) {
+                return;
+            }
+
+            HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(getContext());
+            if (healthConnectClient == null) {
+                healthConnectEnabledPref.setEnabled(false);
+                LOG.warn("Health Connect Client could not be initialized, disabling Health Connect preferences");
+                return;
+            }
+
+            BuildersKt.launch(LifecycleKt.getCoroutineScope(getLifecycle()), Dispatchers.getMain(), CoroutineStart.DEFAULT, (scope, continuation) -> {
+                try {
+                    @SuppressWarnings("unchecked")
+                    Set<String> grantedPermissions = (Set<String>) healthConnectClient.getPermissionController().getGrantedPermissions((Continuation<? super Set<String>>) continuation);
+
+                    if (grantedPermissions == null) {
+                        LOG.warn("Health Connect Client returned null for granted permissions, disabling Health Connect preferences");
+                        healthConnectEnabledPref.setEnabled(false);
+                        return Unit.INSTANCE;
+                    }
+
+                    healthConnectEnabledPref.setOnPreferenceChangeListener((preference, exportHealthConnectEnabled) -> {
+                        if ((boolean) exportHealthConnectEnabled) {
+                            if (!grantedPermissions.containsAll(healthConnectUtils.getRequiredHealthConnectPermissions())) {
+                                healthConnectUtils.getActivityResultLauncher().launch(healthConnectUtils.getRequiredHealthConnectPermissions());
+                            }
+                            scheduleHealthConnectSyncWorker();
+                        } else {
+                            WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
+                        }
+                        return true;
+                    });
+
+                    if (grantedPermissions.containsAll(healthConnectUtils.getRequiredHealthConnectPermissions())) {
+                        healthConnectEnabledPref.setEnabled(false);
+                    } else {
+                        healthConnectEnabledPref.setEnabled(true);
+                        SharedPreferences.Editor editor = GBApplication.getPrefs().getPreferences().edit();
+                        editor.putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false);
+                        editor.apply();
+                        findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SYNC).setVisible(false);
+                        findPreference(GBPrefs.HEALTH_CONNECT_SYNC_STATUS).setVisible(false);
+                        findPreference(GBPrefs.HEALTH_CONNECT_DISABLE_NOTICE).setVisible(false);
+                    }
+                } catch (Exception e) {
+                    LOG.error("Error getting Health Connect permissions", e);
+                    healthConnectEnabledPref.setEnabled(false);
+                }
+                return Unit.INSTANCE;
+            });
         }
 
         private void updateSyncIntervalSummary(EditTextPreference preference, int minutes) {

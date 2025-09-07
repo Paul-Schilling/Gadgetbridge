@@ -164,7 +164,7 @@ public abstract class AbstractDeviceCoordinator implements DeviceCoordinator {
     public GBDevice createDevice(Device dbDevice, DeviceType deviceType) {
         GBDevice gbDevice =
                 new GBDevice(dbDevice.getIdentifier(), dbDevice.getName(), dbDevice.getAlias(),
-                             dbDevice.getParentFolder(), deviceType);
+                        dbDevice.getParentFolder(), deviceType);
 
         setBatteryConfigOnDevice(gbDevice);
 
@@ -1089,5 +1089,10 @@ public abstract class AbstractDeviceCoordinator implements DeviceCoordinator {
     @Override
     public List<DeviceCardAction> getCustomActions() {
         return Collections.emptyList();
+    }
+
+    @Override
+    public DeviceKind getDeviceKind() {
+        return DeviceKind.UNKNOWN;
     }
 }

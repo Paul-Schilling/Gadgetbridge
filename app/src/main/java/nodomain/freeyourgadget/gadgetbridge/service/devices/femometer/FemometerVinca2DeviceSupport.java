@@ -39,6 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.FemometerVinca2TemperatureS
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState;
+import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLEDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLESingleDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
@@ -283,14 +284,19 @@ public class FemometerVinca2DeviceSupport extends AbstractBTLESingleDeviceSuppor
     private void handleMeasurement(TemperatureInfo info) {
         Date timestamp = info.getTimestamp();
         float temperature = info.getTemperature();
-        int temperatureType = info.getTemperatureType();
         try (DBHandler db = GBApplication.acquireDB()) {
             Long userId = DBHelper.getUser(db.getDaoSession()).getId();
             Long deviceId = DBHelper.getDevice(getDevice(), db.getDaoSession()).getId();
             long time = timestamp.getTime();
 
             FemometerVinca2SampleProvider sampleProvider = new FemometerVinca2SampleProvider(getDevice(), db.getDaoSession());
-            FemometerVinca2TemperatureSample temperatureSample = new FemometerVinca2TemperatureSample(time, deviceId, userId, temperature, temperatureType);
+            FemometerVinca2TemperatureSample temperatureSample = new FemometerVinca2TemperatureSample();
+            temperatureSample.setTimestamp(time);
+            temperatureSample.setDeviceId(deviceId);
+            temperatureSample.setUserId(userId);
+            temperatureSample.setTemperature(temperature);
+            temperatureSample.setTemperatureType(TemperatureSample.TYPE_BODY);
+            temperatureSample.setTemperatureLocation(TemperatureSample.LOCATION_MOUTH);
             sampleProvider.addSample(temperatureSample);
         } catch (Exception e) {
             LOG.error("Error acquiring database", e);

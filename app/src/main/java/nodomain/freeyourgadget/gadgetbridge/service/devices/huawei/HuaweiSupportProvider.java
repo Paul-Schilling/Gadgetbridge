@@ -1555,6 +1555,7 @@ public class HuaweiSupportProvider {
                                             sample.setLastTimestamp(lastTime);
                                             sample.setTemperatureType(0);
                                             sample.setTemperature((float) skinTemperature);
+                                            sample.setTemperatureLocation(0);
                                             temperatureSamples.add(sample);
                                         }
                                     }
@@ -3165,7 +3166,7 @@ public class HuaweiSupportProvider {
                         for (HuaweiDictDataValues vl : valuesData) {
                             double skinTemperature = conv2Double(vl.getValue());
                             if (skinTemperature >= 20 && skinTemperature <= 42) {
-                                res.add(new HuaweiTemperatureSample(vl.getHuaweiDictData().getStartTimestamp(), vl.getHuaweiDictData().getDeviceId(), vl.getHuaweiDictData().getUserId(), Math.max(vl.getHuaweiDictData().getModifyTimestamp(), vl.getHuaweiDictData().getEndTimestamp()), (float) skinTemperature, 0));
+                                res.add(new HuaweiTemperatureSample(vl.getHuaweiDictData().getStartTimestamp(), vl.getHuaweiDictData().getDeviceId(), vl.getHuaweiDictData().getUserId(), Math.max(vl.getHuaweiDictData().getModifyTimestamp(), vl.getHuaweiDictData().getEndTimestamp()), (float) skinTemperature, 0, 0));
                             }
                         }
                         daoSession.getHuaweiTemperatureSampleDao().insertInTx(res);

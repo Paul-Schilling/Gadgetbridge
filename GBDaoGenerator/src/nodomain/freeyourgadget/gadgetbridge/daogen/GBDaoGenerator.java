@@ -1,3 +1,4 @@
+
 /*
  * Copyright (C) 2011 Markus Junginger, greenrobot (http://greenrobot.de)
  *
@@ -50,15 +51,33 @@ public class GBDaoGenerator {
     private static final String SAMPLE_STRESS = "stress";
     private static final String SAMPLE_TEMPERATURE = "temperature";
     private static final String SAMPLE_TEMPERATURE_TYPE = "temperatureType";
+    private static final String SAMPLE_TEMPERATURE_LOCATION = "temperatureLocation";
     private static final String SAMPLE_WEIGHT_KG = "weightKg";
     private static final String SAMPLE_BLOOD_PRESSURE_SYSTOLIC = "bpSystolic";
     private static final String SAMPLE_BLOOD_PRESSURE_DIASTOLIC = "bpDiastolic";
     private static final String TIMESTAMP_FROM = "timestampFrom";
     private static final String TIMESTAMP_TO = "timestampTo";
 
+    // see nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample
+    public static final int TEMPERATURE_TYPE_UNKNOWN = 0;
+    public static final int TEMPERATURE_TYPE_BODY = 1;
+    public static final int TEMPERATURE_TYPE_SKIN = 2;
+    public static final int TEMPERATURE_TYPE_AMBIENT = 3;
+
+    public static final int TEMPERATURE_LOCATION_UNKNOWN = 0;
+    public static final int TEMPERATURE_LOCATION_ARMPIT = 1;
+    public static final int TEMPERATURE_LOCATION_EAR = 2;
+    public static final int TEMPERATURE_LOCATION_FINGER = 3;
+    public static final int TEMPERATURE_LOCATION_FOREHEAD = 4;
+    public static final int TEMPERATURE_LOCATION_MOUTH = 5;
+    public static final int TEMPERATURE_LOCATION_RECTUM = 6;
+    public static final int TEMPERATURE_LOCATION_TEMPORAL_ARTERY = 7;
+    public static final int TEMPERATURE_LOCATION_TOE = 8;
+    public static final int TEMPERATURE_LOCATION_TYMPANIC = 9;
+    public static final int TEMPERATURE_LOCATION_WRIST = 10;
 
     public static void main(String[] args) throws Exception {
-        final Schema schema = new Schema(115, MAIN_PACKAGE + ".entities");
+        final Schema schema = new Schema(116, MAIN_PACKAGE + ".entities");
 
         Entity userAttributes = addUserAttributes(schema);
         Entity user = addUserInfo(schema, userAttributes);
@@ -1223,8 +1242,8 @@ public class GBDaoGenerator {
 
     private static void addHealthConnectSyncState(Schema schema, Entity device) {
         Entity healthConnectSyncState = addEntity(schema, "HealthConnectSyncState");
-        healthConnectSyncState.addIdProperty();
-        Property deviceId = healthConnectSyncState.addLongProperty("deviceId").notNull().getProperty();
+        Property deviceId = healthConnectSyncState.addLongProperty("deviceId").primaryKey().notNull().getProperty();
+        healthConnectSyncState.addStringProperty("dataType").primaryKey().notNull();
         healthConnectSyncState.addToOne(device, deviceId);
         healthConnectSyncState.addLongProperty("lastSyncTimestamp").notNull();
     }
@@ -1606,7 +1625,7 @@ public class GBDaoGenerator {
         sample.addLongProperty("lastTimestamp").notNull().index();
         sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE);
         sample.addIntProperty(SAMPLE_TEMPERATURE_TYPE).notNull().primaryKey().codeBeforeGetter(OVERRIDE);
-
+        sample.addIntProperty(SAMPLE_TEMPERATURE_LOCATION).notNull().codeBeforeGetter(OVERRIDE);
         return sample;
     }
 
@@ -1898,6 +1917,7 @@ public class GBDaoGenerator {
     private static void addTemperatureProperties(Entity activitySample) {
         activitySample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE);
         activitySample.addIntProperty(SAMPLE_TEMPERATURE_TYPE).notNull().codeBeforeGetter(OVERRIDE);
+        activitySample.addIntProperty(SAMPLE_TEMPERATURE_LOCATION).notNull().codeBeforeGetter(OVERRIDE);
     }
 
     private static Entity addFemometerVinca2TemperatureSample(Schema schema, Entity user, Entity device) {
@@ -1965,6 +1985,7 @@ public class GBDaoGenerator {
         addCommonTimeSampleProperties("AbstractTemperatureSample", temperatureSample, user, device);
         temperatureSample.addFloatProperty(SAMPLE_TEMPERATURE).notNull();
         temperatureSample.addIntProperty(SAMPLE_TEMPERATURE_TYPE).notNull();
+        temperatureSample.addIntProperty(SAMPLE_TEMPERATURE_LOCATION).notNull();
         return temperatureSample;
     }
 

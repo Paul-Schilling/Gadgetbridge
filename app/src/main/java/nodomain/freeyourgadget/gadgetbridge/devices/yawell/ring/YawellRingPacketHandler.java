@@ -58,6 +58,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.User;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind;
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService;
+import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.yawell.ring.YawellRingDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
@@ -637,6 +638,7 @@ public class YawellRingPacketHandler {
                     ColmiTemperatureSample temperatureSample = new ColmiTemperatureSample();
                     temperatureSample.setTimestamp(syncingDay.getTimeInMillis());
                     temperatureSample.setTemperature((temp_00 / 10) + 20);
+                    temperatureSample.setTemperatureType(TemperatureSample.TYPE_SKIN);
                     temperatureSamples.add(temperatureSample);
                 }
                 syncingDay.set(Calendar.MINUTE, 30);
@@ -645,6 +647,7 @@ public class YawellRingPacketHandler {
                     ColmiTemperatureSample temperatureSample = new ColmiTemperatureSample();
                     temperatureSample.setTimestamp(syncingDay.getTimeInMillis());
                     temperatureSample.setTemperature((temp_30 / 10) + 20);
+                    temperatureSample.setTemperatureType(TemperatureSample.TYPE_SKIN);
                     temperatureSamples.add(temperatureSample);
                 }
                 if (index - 6 >= length) {

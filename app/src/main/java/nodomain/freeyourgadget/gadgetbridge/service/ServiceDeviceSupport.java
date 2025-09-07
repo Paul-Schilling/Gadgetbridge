@@ -25,18 +25,14 @@ import android.net.Uri;
 import android.os.Bundle;
 
 import androidx.annotation.NonNull;
-import androidx.health.connect.client.HealthConnectClient;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
-import java.util.Set;
 import java.util.UUID;
 
-import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.capabilities.loyaltycards.LoyaltyCard;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCameraRemote;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
@@ -49,11 +45,8 @@ import nodomain.freeyourgadget.gadgetbridge.model.MusicSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.MusicStateSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NavigationInfoSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
-import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes;
 import nodomain.freeyourgadget.gadgetbridge.model.Reminder;
 import nodomain.freeyourgadget.gadgetbridge.model.WorldClock;
-import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
-import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils;
 
 /**
  * Wraps another device support instance and supports busy-checking and throttling of events.
@@ -316,24 +309,6 @@ public class ServiceDeviceSupport implements DeviceSupport {
             return;
         }
         delegate.onFetchRecordedData(dataTypes);
-
-        GBPrefs prefs = GBApplication.getPrefs();
-        if (dataTypes == RecordedDataTypes.TYPE_SYNC &&
-                prefs.getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT, false)) {
-            Set<String> selectedDevices = prefs.getStringSet("health_connect_devices_multiselect", Collections.emptySet());
-
-            if (selectedDevices.contains(getDevice().getAddress())) {
-                LOG.info("Health Connect sync triggered by onFetchRecordedData");
-                Context context = getContext();
-                if (context != null) {
-                    HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(context);
-                    if (healthConnectClient != null) {
-                        HealthConnectUtils utils = new HealthConnectUtils(null);
-                        utils.healthConnectDataSync(context, healthConnectClient, null);
-                    }
-                }
-            }
-        }
     }
 
     @Override

@@ -46,6 +46,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.MijiaLywsdRealtimeSample;
 import nodomain.freeyourgadget.gadgetbridge.entities.User;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState;
+import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLESingleDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.GattService;
@@ -304,6 +305,7 @@ public class MijiaLywsdSupport extends AbstractBTLESingleDeviceSupport {
             sample.setTimestamp(System.currentTimeMillis());
             sample.setTemperature(temperature / 100.0f);
             sample.setHumidity(humidity);
+            sample.setTemperatureType(TemperatureSample.TYPE_AMBIENT);
             sample.setDevice(device);
             sample.setUser(user);
 
