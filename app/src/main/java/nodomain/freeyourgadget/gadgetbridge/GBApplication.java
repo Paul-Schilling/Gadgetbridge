@@ -56,6 +56,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.health.connect.client.HealthConnectClient;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
@@ -104,6 +105,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.LimitedQueue;
 import nodomain.freeyourgadget.gadgetbridge.util.PendingIntentUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 import nodomain.freeyourgadget.gadgetbridge.util.backup.PeriodicZipExporter;
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
 
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceType.AMAZFITBIP;
@@ -175,6 +177,7 @@ public class GBApplication extends Application {
 
     private DeviceManager deviceManager;
     private BluetoothStateChangeReceiver bluetoothStateChangeReceiver;
+    private HealthConnectDataReceiver healthConnectDataReceiver;
 
     private OpenTracksContentObserver openTracksObserver;
 
@@ -343,6 +346,9 @@ public class GBApplication extends Application {
             }
             startNotificationCollectorMonitorService();
         }
+
+        healthConnectDataReceiver = new HealthConnectDataReceiver();
+        LocalBroadcastManager.getInstance(this).registerReceiver(healthConnectDataReceiver, new IntentFilter(ACTION_NEW_DATA));
 
         BondingUtil.StartObservingAll(getBaseContext());
     }
@@ -2344,6 +2350,20 @@ public class GBApplication extends Application {
 
         @Override
         public void onActivityStopped(@NonNull Activity activity) {
+        }
+    }
+
+    private static class HealthConnectDataReceiver extends android.content.BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            GBPrefs prefs = GBApplication.getPrefs();
+            if (prefs.getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false) &&
+                    prefs.getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT, false)) {
+                HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(context);
+                if (healthConnectClient != null) {
+                    new HealthConnectUtils(null).healthConnectDataSync(context, healthConnectClient, null, null);
+                }
+            }
         }
     }
 }

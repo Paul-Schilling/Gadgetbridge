@@ -64,17 +64,6 @@
         android:key="health_connect_sync_notice"
         android:summary="@string/pref_health_connect_sync_notice" />
     </PreferenceCategory>
-    <PreferenceCategory
-        android:title="Data Types">
-        <ListPreference
-            android:defaultValue="3"
-            android:entries="@array/health_connect_body_temperature_measurement_location_entries"
-            android:entryValues="@array/health_connect_body_temperature_measurement_location_values"
-            android:key="health_connect_body_temperature_measurement_location"
-            android:title="Body Temperature Measurement Location"
-            app:useSimpleSummaryProvider="true"
-            />
-    </PreferenceCategory>
 
     <PreferenceCategory
         android:key="pref_key_healthconnect_devices"
