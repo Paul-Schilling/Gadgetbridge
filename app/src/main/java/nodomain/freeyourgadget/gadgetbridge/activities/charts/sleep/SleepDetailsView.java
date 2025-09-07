@@ -99,7 +99,9 @@ public class SleepDetailsView extends View {
 
     private final int overlayAlpha = 128;
 
-    private final int infoTextSize = 25;
+    private int infoTextSize = 25;
+
+    private int scaleTextSize = 25;
 
     private final float cornerRadius = 10.0F;
 
@@ -132,6 +134,11 @@ public class SleepDetailsView extends View {
         horizontalLineCount = 8;
         heightUnit = (float) (1.0 / 8);
 
+        float scale = getResources().getConfiguration().fontScale;
+
+        infoTextSize = (int) (25 * scale);
+        scaleTextSize = (int) (25 * scale);
+
         gridPaint.setColor(Color.GRAY);
         gridPaint.setStrokeWidth(1.0F);
         gridPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -144,17 +151,17 @@ public class SleepDetailsView extends View {
 
         timeInfoTextPaint.setColor(Color.GRAY);
         timeInfoTextPaint.setTextAlign(Paint.Align.CENTER);
-        timeInfoTextPaint.setTextSize(25);
+        timeInfoTextPaint.setTextSize(scaleTextSize);
 
         infoTextPaint.setColor(Color.GRAY);
         infoTextPaint.setTextAlign(Paint.Align.LEFT);
         infoTextPaint.setTextSize(infoTextSize);
 
-        selectorPaint.setColor(Color.GRAY);
-        selectorPaint.setStrokeWidth(1.0F);
+        selectorPaint.setColor(Color.YELLOW);
+        selectorPaint.setStrokeWidth(2.0F);
         selectorPaint.setStrokeCap(Paint.Cap.ROUND);
         selectorPaint.setStyle(Paint.Style.STROKE);
-        selectorPaint.setPathEffect(new DashPathEffect(new float[]{2f, 10f}, 0f));
+        selectorPaint.setPathEffect(new DashPathEffect(new float[]{4f, 10f}, 0f));
     }
 
     @Override
@@ -184,7 +191,7 @@ public class SleepDetailsView extends View {
         canvas.drawLine(chartLeftStart + chartWidth, chartTopStart, chartLeftStart + chartWidth, chartTopStart + chartHeight, gridPaint);
 
         if(curOverlay != null) {
-            curOverlay.drawOverlayScale(canvas, lineSpacing, horizontalLineCount, chartTopStart, chartLeftStart + chartWidth);
+            curOverlay.drawOverlayScale(canvas, lineSpacing, chartTopStart, chartLeftStart + chartWidth);
         }
     }
 
@@ -383,7 +390,7 @@ public class SleepDetailsView extends View {
 
         fillPaint.setColor(getColorFromType(curDetail.type));
 
-        final int iconSize = infoTextSize;
+        final float iconSize = infoTextSize;
 
         final float infoIconX = chartLeftStart + ((float) chartWidth / 2) - (float) infoTextRect.width() / 2 - iconSize - 5;
 
@@ -432,14 +439,15 @@ public class SleepDetailsView extends View {
         //draw selector
         if (selectorPos > chartLeftStart && selectorPos < chartLeftStart + chartWidth) {
             canvas.drawLine(selectorPos, chartTopStart, selectorPos, chartTopStart + chartHeight, selectorPaint);
-            if (curOverlay != null) {
-                curOverlay.drawOverlaySelector(canvas, chartLeftStart, chartTopStart, chartHeight, chartWidth, selectorPos);
-            }
             if (selectorPos > (chartLeftStart + timeInfoTextRect.width()) && selectorPos < (chartLeftStart + chartWidth - timeInfoTextRect.width())) {
                 final String selectedDate = formatDurationHoursMinutes(this.startTimestamp + (long) ((selectorPos - chartLeftStart) / unitWidth) * 60000L);
                 canvas.drawText(selectedDate, selectorPos, timeInfoY, timeInfoTextPaint);
             }
             drawSelectedInfo(canvas);
+
+            if (curOverlay != null) {
+                curOverlay.drawOverlaySelector(canvas, chartLeftStart, chartTopStart, chartHeight, chartWidth, selectorPos);
+            }
         }
     }
 
@@ -449,7 +457,7 @@ public class SleepDetailsView extends View {
         heightUnit = (float) (1.0 / (config.length * 2));
     }
 
-    public void setData(List<SleepDetail> sleepDetails) {
+    public void setData(List<SleepDetail> sleepDetails, SleepDetailsOverlay overlay) {
         curOverlay = null;
         this.sleepDetails = sleepDetails;
         this.sleepMinutesCount = 0;
@@ -462,14 +470,12 @@ public class SleepDetailsView extends View {
             this.endTimestamp = last.startTimestamp + ((last.durationMinutes) * 60000L);
         }
         selectorPos = -1.0F;
+        curOverlay = overlay;
+        if(curOverlay != null) {
+            curOverlay.init(scaleTextSize, infoTextSize, horizontalLineCount);
+        }
         invalidate();
     }
-
-    public void setOverlay(SleepDetailsOverlay overlay) {
-        curOverlay = overlay;
-    }
-
-
 
     @Override
     public boolean performClick() {

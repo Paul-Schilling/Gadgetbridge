@@ -27,19 +27,12 @@ import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CompoundButton;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
-import com.github.mikephil.charting.animation.Easing;
 import com.github.mikephil.charting.charts.Chart;
-import com.github.mikephil.charting.charts.LineChart;
 import com.github.mikephil.charting.components.*;
-import com.github.mikephil.charting.data.LineData;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
@@ -50,6 +43,7 @@ import org.slf4j.LoggerFactory;
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Iterator;
@@ -60,14 +54,24 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.SleepAnalysis.SleepSession;
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.sleep.SimpleSleepDetailsHROverlay;
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.sleep.AbstractOverlayData;
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.sleep.OverlayDataFloat;
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.sleep.OverlayDataInt;
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.sleep.SimpleSleepDetailsOverlay;
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.sleep.SleepDetailsOverlay;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.sleep.SleepDetailsView;
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.GaugeDrawer;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
+import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentSleepchartBinding;
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
 import nodomain.freeyourgadget.gadgetbridge.model.SleepScoreSample;
+import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample;
+import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
+import nodomain.freeyourgadget.gadgetbridge.model.TimeSample;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 
@@ -75,27 +79,8 @@ import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChartsData> {
     protected static final Logger LOG = LoggerFactory.getLogger(SleepDailyFragment.class);
 
-    private LineChart mActivityChart;
-    private ImageView sleepStagesGauge;
-    private TextView mSleepchartInfo;
-    private TextView remSleepTimeText;
-    private LinearLayout remSleepTimeTextWrapper;
-    private TextView awakeSleepTimeText;
-    private LinearLayout awakeSleepTimeTextWrapper;
-    private TextView deepSleepTimeText;
-    private TextView lightSleepTimeText;
-    private TextView lowestHrText;
-    private TextView highestHrText;
-    private TextView averageHrText;
-    private TextView movementIntensityText;
-    private TextView sleepDateText;
-    private int heartRateMin = 0;
-    private int heartRateMax = 0;
-    private int heartRateAvg = 0;
-    private float intensityTotal = 0;
 
-    private SleepDetailsView mSleepDetailsView;
-
+    private FragmentSleepchartBinding binding;
 
     private int mSmartAlarmFrom = -1;
     private int mSmartAlarmTo = -1;
@@ -123,14 +108,14 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
         if (supportsSleepScore()) {
             sleepScoreSamples = getSleepScoreSamples(db, device, getTSStart(), getTSEnd());
         }
-        MySleepChartsData mySleepChartsData = refreshSleepAmounts(device, samples, sleepScoreSamples);
+        MySleepChartsData mySleepChartsData = refreshSleepAmounts(samples, sleepScoreSamples);
 
         if (!CHARTS_SLEEP_RANGE_24H) {
             if (!mySleepChartsData.sleepSessions.isEmpty()) {
                 long tstart = mySleepChartsData.sleepSessions.get(0).getSleepStart().getTime() / 1000;
                 long tend = mySleepChartsData.sleepSessions.get(mySleepChartsData.sleepSessions.size() - 1).getSleepEnd().getTime() / 1000;
 
-                for (Iterator<ActivitySample> iterator = (Iterator<ActivitySample>) samples.iterator(); iterator.hasNext(); ) {
+                for (Iterator<? extends ActivitySample> iterator = samples.iterator(); iterator.hasNext(); ) {
                     ActivitySample sample = iterator.next();
                     if (sample.getTimestamp() < tstart || sample.getTimestamp() > tend) {
                         iterator.remove();
@@ -138,17 +123,125 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
                 }
             }
         }
-        DefaultChartsData<LineData> chartsData = refresh(device, samples);
         Triple<Float, Integer, Integer> hrData = calculateHrData(samples);
         Triple<Float, Float, Float> intensityData = calculateIntensityData(samples);
 
         List<SleepDetailsView.SleepDetail> stages = prepareStages(samples);
 
-        int[] hr = hrOverlay?prepareHR(samples):null;
-        return new MyChartsData(mySleepChartsData, chartsData, hrData.getLeft(), hrData.getMiddle(), hrData.getRight(), intensityData.getLeft(), intensityData.getMiddle(), intensityData.getRight(), stages, hr);
+        AbstractOverlayData overlay = null;
+        if(currentOverlay == OverlayType.HEART_RATE) {
+            int average = Math.round(hrData.getLeft());
+            average = SHOW_CHARTS_AVERAGE && average > 0?average:OverlayDataInt.NO_DATA;
+            overlay = new OverlayDataInt(20, 140, prepareHR(samples), average, HEARTRATE_COLOR, Color.RED);
+        } else if(currentOverlay == OverlayType.SPO2) {
+            overlay = new OverlayDataInt(68, 100, prepareSpO2Overlay(db, device, samples.get(0).getTimestamp() * 1000L, samples.get(samples.size() - 1).getTimestamp() * 1000L), OverlayDataInt.NO_DATA, getResources().getColor(R.color.spo2_color), Color.RED);
+        } else if(currentOverlay == OverlayType.TEMPERATURE) {
+            overlay = new OverlayDataFloat(28, 45, prepareTemperature(db, device, samples.get(0).getTimestamp() * 1000L, samples.get(samples.size() - 1).getTimestamp() * 1000L), OverlayDataFloat.NO_DATA, CHART_TEXT_COLOR, Color.RED);
+        }
+        return new MyChartsData(mySleepChartsData, hrData.getLeft(), hrData.getMiddle(), hrData.getRight(), intensityData.getLeft(), intensityData.getMiddle(), intensityData.getRight(), stages, overlay);
     }
 
-    private MySleepChartsData refreshSleepAmounts(GBDevice mGBDevice, List<? extends ActivitySample> samples, List<? extends SleepScoreSample> sleepScoreSamples) {
+    private long getSamplesInterval(List<? extends TimeSample> samples) {
+        long interval = 60000; // NOTE: assume max interval 1 minute.
+        for(int i = 1; i < samples.size(); i++) {
+            long delta = samples.get(i).getTimestamp() - samples.get(i - 1).getTimestamp();
+            if(delta < interval) {
+                interval = delta;
+            }
+        }
+        return interval;
+    }
+
+    public float[] prepareTemperature(DBHandler db, GBDevice device, long tsStart, long tsEnd) {
+
+        DeviceCoordinator coordinator = device.getDeviceCoordinator();
+        TimeSampleProvider<? extends TemperatureSample> provider = coordinator.getTemperatureSampleProvider(device, db.getDaoSession());
+
+        List<? extends TemperatureSample> samples =  provider.getAllSamples(tsStart, tsEnd);
+        if(samples.isEmpty())
+            return null;
+
+        long interval = getSamplesInterval(samples);
+        int count = (int)((float)(tsEnd - tsStart) / interval);
+        if(count == 0)
+            return null;
+
+        float[] result = new float[count];
+        Arrays.fill(result, -1);
+
+        for(TemperatureSample sp: samples) {
+            int idx = (int)((float)(sp.getTimestamp() - tsStart) / interval);
+            if(idx > 0 && idx < count) {
+                result[idx] = sp.getTemperature();
+            }
+        }
+
+        return result;
+    }
+
+    public int[] prepareSpO2Overlay(DBHandler db, GBDevice device, long tsStart, long tsEnd) {
+        DeviceCoordinator coordinator = device.getDeviceCoordinator();
+        TimeSampleProvider<? extends Spo2Sample> provider = coordinator.getSpo2SampleProvider(device, db.getDaoSession());
+
+        List<? extends Spo2Sample> samples =  provider.getAllSamples(tsStart, tsEnd);
+
+        if(samples.isEmpty())
+            return null;
+
+        long interval = getSamplesInterval(samples);
+        int count = (int)((float)(tsEnd - tsStart) / interval);
+
+        if(count == 0)
+            return null;
+
+        int[] result = new int[count];
+        Arrays.fill(result, -1);
+
+        for(Spo2Sample sp: samples) {
+            int idx = (int)((float)(sp.getTimestamp() - tsStart) / interval);
+            if(idx > 0 && idx < count) {
+                result[idx] = sp.getSpo2();
+            }
+        }
+        return result;
+    }
+
+    public int[] prepareHR(List<? extends ActivitySample> samples) {
+        if (samples.isEmpty()) {
+            return null;
+        }
+
+        //NOTE: Overlay data. The start and end times of the samples should correspond to the sleep stages.
+        // The time interval between samples is not important (it can be in minutes, seconds, etc.), but all intervals must be filled.
+        // If there is a gap in the raw data, 'NO_DATA' should be used.
+        // As we exactly know the intervals, we can use primitive types (which have better performance during drawing).
+        // Samples already prepared in minute's interval  can simply be copied with filtering.
+
+        TimestampTranslation tsTranslation = new TimestampTranslation();
+        HeartRateUtils heartRateUtilsInstance = HeartRateUtils.getInstance();
+
+        int[] result = new int[samples.size()];
+        int idx = 0;
+        int lastTsShorten = 0;
+        for (ActivitySample sample : samples) {
+            if (sample.getKind() == ActivityKind.NOT_WORN || !heartRateUtilsInstance.isValidHeartRateValue(sample.getHeartRate())) {
+                result[idx++] = -1;
+                continue;
+            }
+            int tsShorten = tsTranslation.shorten(sample.getTimestamp());
+            if (lastTsShorten == 0 || (tsShorten - lastTsShorten) <= 60 * HeartRateUtils.MAX_HR_MEASUREMENTS_GAP_MINUTES) {
+                result[idx++] = sample.getHeartRate();
+            } else {
+                result[idx++] = OverlayDataInt.NO_DATA;
+            }
+            lastTsShorten = tsShorten;
+        }
+
+        return result;
+    }
+
+
+    private MySleepChartsData refreshSleepAmounts(List<? extends ActivitySample> samples, List<? extends SleepScoreSample> sleepScoreSamples) {
         SleepAnalysis sleepAnalysis = new SleepAnalysis();
         List<SleepSession> sleepSessions = sleepAnalysis.calculateSleepSessions(samples);
 
@@ -221,7 +314,7 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
         if (supportsSleepScore()) {
             lowerText = GBApplication.getContext().getString(R.string.sleep_score_value, pieData.getSleepScore());
         }
-        sleepStagesGauge.setImageBitmap(GaugeDrawer.drawCircleGaugeSegmented(
+        binding.sleepStagesGauge.setImageBitmap(GaugeDrawer.drawCircleGaugeSegmented(
                 width,
                 width / 15,
                 colors,
@@ -242,64 +335,44 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
         MySleepChartsData pieData = mcd.getPieData();
 
         if (mcd.getStages() != null) {
-            mSleepDetailsView.setData(mcd.getStages());
-        }
-        if(mcd.getHr() != null) {
-            int average = SHOW_CHARTS_AVERAGE?Math.round(mcd.getHeartRateAverage()):SimpleSleepDetailsHROverlay.NO_DATA;
-            mSleepDetailsView.setOverlay(new SimpleSleepDetailsHROverlay(20, 140, mcd.getHr(), average, HEARTRATE_COLOR, Color.BLACK, Color.RED));
+            SleepDetailsOverlay overlay = (mcd.getOverlayData() != null)?new SimpleSleepDetailsOverlay(mcd.getOverlayData() , Color.BLACK): null;
+            binding.sleepDetails.setData(mcd.getStages(), overlay);
         }
 
         Date date = new Date((long) this.getTSEnd() * 1000);
         String formattedDate = new SimpleDateFormat("E, MMM dd").format(date);
-        sleepDateText.setText(formattedDate);
+        binding.sleepDate.setText(formattedDate);
 
         sleepStagesGaugeUpdate(pieData);
 
         if (!pieData.sleepSessions.isEmpty()) {
-            awakeSleepTimeText.setText(timeStringFormat(pieData.getTotalAwake()));
-            remSleepTimeText.setText(timeStringFormat(pieData.getTotalRem()));
-            deepSleepTimeText.setText(timeStringFormat(pieData.getTotalDeep()));
-            lightSleepTimeText.setText(timeStringFormat(pieData.getTotalLight()));
+            binding.sleepChartLegendAwakeTime.setText(timeStringFormat(pieData.getTotalAwake()));
+            binding.sleepChartLegendRemTime.setText(timeStringFormat(pieData.getTotalRem()));
+            binding.sleepChartLegendDeepTime.setText(timeStringFormat(pieData.getTotalDeep()));
+            binding.sleepChartLegendLightTime.setText(timeStringFormat(pieData.getTotalLight()));
         } else {
-            awakeSleepTimeText.setText("-");
-            remSleepTimeText.setText("-");
-            deepSleepTimeText.setText("-");
-            lightSleepTimeText.setText("-");
+            binding.sleepChartLegendAwakeTime.setText("-");
+            binding.sleepChartLegendRemTime.setText("-");
+            binding.sleepChartLegendDeepTime.setText("-");
+            binding.sleepChartLegendLightTime.setText("-");
         }
         if (!supportsRemSleep(getChartsHost().getDevice())) {
-            remSleepTimeTextWrapper.setVisibility(View.GONE);
+            binding.sleepChartLegendRemTimeWrapper.setVisibility(View.GONE);
         }
         if (!supportsAwakeSleep(getChartsHost().getDevice())) {
-            awakeSleepTimeTextWrapper.setVisibility(View.GONE);
+            binding.sleepChartLegendAwakeTimeWrapper.setVisibility(View.GONE);
         }
-        mSleepchartInfo.setText(buildYouSleptText(pieData));
-        mSleepchartInfo.setMovementMethod(new ScrollingMovementMethod());
-        mActivityChart.setData(null); // workaround for https://github.com/PhilJay/MPAndroidChart/issues/2317
-        mActivityChart.getXAxis().setValueFormatter(mcd.getChartsData().getXValueFormatter());
-        mActivityChart.getAxisLeft().setDrawLabels(false);
+        binding.sleepchartInfo.setText(buildYouSleptText(pieData));
+        binding.sleepchartInfo.setMovementMethod(new ScrollingMovementMethod());
 
-        mActivityChart.setData(mcd.getChartsData().getData());
-        heartRateMin = mcd.getHeartRateAxisMin();
-        heartRateMax = mcd.getHeartRateAxisMax();
-        heartRateAvg = Math.round(mcd.getHeartRateAverage());
-        intensityTotal = mcd.getIntensityTotal();
-        lowestHrText.setText(String.valueOf(heartRateMin > 0 ? heartRateMin : "-"));
-        highestHrText.setText(String.valueOf(heartRateMax > 0 ? heartRateMax : "-"));
-        averageHrText.setText(String.valueOf(heartRateAvg > 0 ? heartRateAvg : "-"));
-        movementIntensityText.setText(intensityTotal > 0 ? new DecimalFormat("###.#").format(intensityTotal) : "-");
-
-        if (supportsHeartrate(getChartsHost().getDevice()) && SHOW_CHARTS_AVERAGE) {
-            if (mcd.getHeartRateAxisMax() != 0 || mcd.getHeartRateAxisMin() != 0) {
-                mActivityChart.getAxisRight().setAxisMaximum(mcd.getHeartRateAxisMax() + (mcd.getHeartRateAxisMin() / 2f));
-                mActivityChart.getAxisRight().setAxisMinimum(mcd.getHeartRateAxisMin() / 2f);
-            }
-            LimitLine hrAverage_line = new LimitLine(mcd.getHeartRateAverage());
-            hrAverage_line.setLineColor(Color.RED);
-            hrAverage_line.setLineWidth(1.5f);
-            hrAverage_line.enableDashedLine(15f, 10f, 0f);
-            mActivityChart.getAxisRight().removeAllLimitLines();
-            mActivityChart.getAxisRight().addLimitLine(hrAverage_line);
-        }
+        int heartRateMin = mcd.getHeartRateAxisMin();
+        int heartRateMax = mcd.getHeartRateAxisMax();
+        int heartRateAvg = Math.round(mcd.getHeartRateAverage());
+        float intensityTotal = mcd.getIntensityTotal();
+        binding.sleepHrLowest.setText(String.valueOf(heartRateMin > 0 ? heartRateMin : "-"));
+        binding.sleepHrHighest.setText(String.valueOf(heartRateMax > 0 ? heartRateMax : "-"));
+        binding.sleepHrAverage.setText(String.valueOf(heartRateAvg > 0 ? heartRateAvg : "-"));
+        binding.sleepMovementIntensity.setText(intensityTotal > 0 ? new DecimalFormat("###.#").format(intensityTotal) : "-");
     }
 
     private Triple<Float, Integer, Integer> calculateHrData(List<? extends ActivitySample> samples) {
@@ -384,57 +457,71 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
         return result.toString();
     }
 
-    private boolean hrOverlay = false;
+    private enum OverlayType {
+        NONE,
+        HEART_RATE,
+        SPO2,
+        TEMPERATURE,
+    }
+
+    private OverlayType currentOverlay = OverlayType.NONE;
+
+    public boolean supportsSpO2(GBDevice device) {
+        DeviceCoordinator coordinator = device.getDeviceCoordinator();
+        return coordinator.supportsSpo2(device);
+    }
+
+    public boolean supportsTemperature(GBDevice device) {
+        DeviceCoordinator coordinator = device.getDeviceCoordinator();
+        return coordinator.supportsTemperatureMeasurement(device);
+    }
 
     @Override
-    public View onCreateView(LayoutInflater inflater, ViewGroup container,
+    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
-        View rootView = inflater.inflate(R.layout.fragment_sleepchart, container, false);
+
+        binding = FragmentSleepchartBinding.inflate(inflater, container, false);
+        View rootView = binding.getRoot();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            rootView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
-                getChartsHost().enableSwipeRefresh(scrollY == 0);
-            });
+            rootView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> getChartsHost().enableSwipeRefresh(scrollY == 0));
         }
 
-        mActivityChart = rootView.findViewById(R.id.sleepchart);
-        sleepStagesGauge = rootView.findViewById(R.id.sleep_stages_gauge);
-        mSleepchartInfo = rootView.findViewById(R.id.sleepchart_info);
-        remSleepTimeText = rootView.findViewById(R.id.sleep_chart_legend_rem_time);
-        remSleepTimeTextWrapper = rootView.findViewById(R.id.sleep_chart_legend_rem_time_wrapper);
-        awakeSleepTimeText = rootView.findViewById(R.id.sleep_chart_legend_awake_time);
-        awakeSleepTimeTextWrapper = rootView.findViewById(R.id.sleep_chart_legend_awake_time_wrapper);
-        deepSleepTimeText = rootView.findViewById(R.id.sleep_chart_legend_deep_time);
-        lightSleepTimeText = rootView.findViewById(R.id.sleep_chart_legend_light_time);
-        lowestHrText = rootView.findViewById(R.id.sleep_hr_lowest);
-        highestHrText = rootView.findViewById(R.id.sleep_hr_highest);
-        averageHrText = rootView.findViewById(R.id.sleep_hr_average);
-        movementIntensityText = rootView.findViewById(R.id.sleep_movement_intensity);
-        sleepDateText = rootView.findViewById(R.id.sleep_date);
+        ChipGroup chipGroup = binding.sleepChartOverlayGroup;
 
-
-        ChipGroup chipGroup = rootView.findViewById(R.id.sleep_chart_overlay_group);
+        chipGroup.setOnCheckedStateChangeListener((group, list) -> {
+            currentOverlay = list.isEmpty()?OverlayType.NONE:(OverlayType) group.findViewById(list.get(0)).getTag();
+            refresh();
+        });
 
         if(supportsHeartrate(getChartsHost().getDevice())) {
             Chip hrChip = (Chip) inflater.inflate(R.layout.layout_chart_chip, chipGroup, false);
             hrChip.setText(ContextCompat.getString(GBApplication.getContext(), R.string.heart_rate));
             hrChip.setChipIconVisible(true);
             hrChip.setChipIconResource(R.drawable.ic_heartrate);
+            hrChip.setTag(OverlayType.HEART_RATE);
             chipGroup.addView(hrChip);
-            hrChip.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-                @Override
-                public void onCheckedChanged(@NonNull CompoundButton buttonView, boolean isChecked) {
-                    hrOverlay = isChecked;
-                    refresh();
-                }
-            });
         }
 
-        mSleepchartInfo.setMaxLines(sleepLinesLimit);
+        if(supportsSpO2(getChartsHost().getDevice())) {
+            Chip spo2Chip = (Chip) inflater.inflate(R.layout.layout_chart_chip, chipGroup, false);
+            spo2Chip.setText(ContextCompat.getString(GBApplication.getContext(), R.string.menuitem_spo2));
+            spo2Chip.setChipIconVisible(true);
+            spo2Chip.setChipIconResource(R.drawable.ic_spo2);
+            spo2Chip.setTag(OverlayType.SPO2);
+            chipGroup.addView(spo2Chip);
+        }
 
-        setupActivityChart();
+        if(supportsTemperature(getChartsHost().getDevice())) {
+            Chip tempChip = (Chip) inflater.inflate(R.layout.layout_chart_chip, chipGroup, false);
+            tempChip.setText(ContextCompat.getString(GBApplication.getContext(), R.string.menuitem_temperature));
+            tempChip.setChipIconVisible(true);
+            tempChip.setChipIconResource(R.drawable.ic_temperature);
+            tempChip.setTag(OverlayType.TEMPERATURE);
+            chipGroup.addView(tempChip);
+        }
 
-        mSleepDetailsView = rootView.findViewById(R.id.sleep_details);
+        binding.sleepchartInfo.setMaxLines(sleepLinesLimit);
 
         SleepDetailsView.DataConfig[] config = new SleepDetailsView.DataConfig[]{
                 new SleepDetailsView.DataConfig(getIndexOfActivity(ActivityKind.AWAKE_SLEEP), ContextCompat.getColor(GBApplication.getContext(), R.color.chart_awake_sleep_light)),
@@ -442,7 +529,7 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
                 new SleepDetailsView.DataConfig(getIndexOfActivity(ActivityKind.LIGHT_SLEEP), ContextCompat.getColor(GBApplication.getContext(), R.color.chart_light_sleep_light)),
                 new SleepDetailsView.DataConfig(getIndexOfActivity(ActivityKind.DEEP_SLEEP), ContextCompat.getColor(GBApplication.getContext(), R.color.chart_deep_sleep_light)),
         };
-        mSleepDetailsView.setConfig(config);
+        binding.sleepDetails.setConfig(config);
 
         // refresh immediately instead of use refreshIfVisible(), for perceived performance
         refresh();
@@ -463,36 +550,6 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
         } else {
             super.onReceive(context, intent);
         }
-    }
-
-    private void setupActivityChart() {
-        mActivityChart.setBackgroundColor(BACKGROUND_COLOR);
-        mActivityChart.getDescription().setTextColor(DESCRIPTION_COLOR);
-        configureBarLineChartDefaults(mActivityChart);
-
-        XAxis x = mActivityChart.getXAxis();
-        x.setDrawLabels(true);
-        x.setDrawGridLines(false);
-        x.setEnabled(true);
-        x.setTextColor(CHART_TEXT_COLOR);
-        x.setDrawLimitLinesBehindData(true);
-
-        YAxis y = mActivityChart.getAxisLeft();
-        y.setDrawGridLines(false);
-        y.setAxisMaximum(1f);
-        y.setAxisMinimum(0);
-        y.setDrawTopYLabelEntry(false);
-        y.setTextColor(CHART_TEXT_COLOR);
-        y.setEnabled(true);
-
-        YAxis yAxisRight = mActivityChart.getAxisRight();
-        yAxisRight.setDrawGridLines(false);
-        yAxisRight.setEnabled(supportsHeartrate(getChartsHost().getDevice()));
-        yAxisRight.setDrawLabels(true);
-        yAxisRight.setDrawTopYLabelEntry(true);
-        yAxisRight.setTextColor(CHART_TEXT_COLOR);
-        yAxisRight.setAxisMaximum(HeartRateUtils.getInstance().getMaxHeartRate());
-        yAxisRight.setAxisMinimum(HeartRateUtils.getInstance().getMinHeartRate());
     }
 
     @Override
@@ -517,7 +574,6 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
 
     @Override
     protected void renderCharts() {
-        mActivityChart.animateX(ANIM_TIME, Easing.EaseInOutQuart);
     }
 
     protected static class MySleepChartsData extends ChartsData {
@@ -569,7 +625,6 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
     }
 
     protected static class MyChartsData extends ChartsData {
-        private final DefaultChartsData<LineData> chartsData;
         private final MySleepChartsData pieData;
         private final float heartRateAverage;
         private final int heartRateAxisMax;
@@ -580,11 +635,10 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
 
         private final List<SleepDetailsView.SleepDetail> stages;
 
-        private final int[] hr;
+        private final AbstractOverlayData overlayData;
 
-        public MyChartsData(MySleepChartsData pieData, DefaultChartsData<LineData> chartsData, float heartRateAverage, int heartRateAxisMin, int heartRateAxisMax, float intensityTotal, float intensityAxisMin, float intensityAxisMax, List<SleepDetailsView.SleepDetail> stages, int[] hr) {
+        public MyChartsData(MySleepChartsData pieData, float heartRateAverage, int heartRateAxisMin, int heartRateAxisMax, float intensityTotal, float intensityAxisMin, float intensityAxisMax, List<SleepDetailsView.SleepDetail> stages, AbstractOverlayData overlayData) {
             this.pieData = pieData;
-            this.chartsData = chartsData;
             this.heartRateAverage = heartRateAverage;
             this.heartRateAxisMax = heartRateAxisMax;
             this.heartRateAxisMin = heartRateAxisMin;
@@ -592,15 +646,11 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
             this.intensityAxisMin = intensityAxisMin;
             this.intensityAxisMax = intensityAxisMax;
             this.stages = stages;
-            this.hr = hr;
+            this.overlayData = overlayData;
         }
 
         public MySleepChartsData getPieData() {
             return pieData;
-        }
-
-        public DefaultChartsData<LineData> getChartsData() {
-            return chartsData;
         }
 
         public float getHeartRateAverage() {
@@ -631,8 +681,8 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
             return stages;
         }
 
-        public int[] getHr() {
-            return hr;
+        public AbstractOverlayData getOverlayData() {
+            return overlayData;
         }
     }
 }
