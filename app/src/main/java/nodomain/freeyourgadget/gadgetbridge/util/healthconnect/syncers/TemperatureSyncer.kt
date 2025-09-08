@@ -28,6 +28,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
+private var baselineCache: Pair<Instant, Double>? = null
 internal suspend fun syncTemperature(
     offset: ZoneOffset,
     db: DBHandler,
@@ -48,6 +49,8 @@ internal suspend fun syncTemperature(
     val bodySamples = samples.filter { it.temperatureType == TemperatureSample.TYPE_BODY }
     val skinSamples = samples.filter { it.temperatureType == TemperatureSample.TYPE_SKIN }
 
+    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("4711 Found ${bodySamples.size} body and ${skinSamples.size} skin samples")
+
     // Process BODY samples
     for (sample in bodySamples) {
         records.add(
@@ -63,15 +66,28 @@ internal suspend fun syncTemperature(
 
     // Process SKIN samples
     if (skinSamples.isNotEmpty()) {
-        // TODO: don't repeatedly query the 3 days from db for speed improvement
-        val threeDaysAgo = sliceStart.minus(3, ChronoUnit.DAYS)
-        val previousSkinSamples = provider.getAllSamples(threeDaysAgo.toEpochMilli(), sliceStart.toEpochMilli())
-            .filter { it.temperatureType == TemperatureSample.TYPE_SKIN }
+        // The baseline is the average skin temperature over the 3 days preceding the current data slice.
+        // To avoid re-querying this for every slice within the same sync operation (which often processes
+        // data day-by-day), we cache the calculated baseline. The cache is keyed by the start of the day.
+        val dayOfSlice = sliceStart.truncatedTo(ChronoUnit.DAYS)
 
-        val baselineTemp = if (previousSkinSamples.isEmpty()) {
-            37.0
+        val baselineTemp = if (baselineCache?.first == dayOfSlice) {
+            baselineCache!!.second
         } else {
-            previousSkinSamples.map { it.temperature.toDouble() }.average()
+            // Calculate baseline based on the 3 days prior to the start of the current slice's day.
+            val baselineEnd = dayOfSlice
+            val baselineStart = baselineEnd.minus(3, ChronoUnit.DAYS)
+            val previousSkinSamples = provider.getAllSamples(baselineStart.toEpochMilli(), baselineEnd.toEpochMilli())
+                .filter { it.temperatureType == TemperatureSample.TYPE_SKIN }
+
+            val calculatedBaseline = if (previousSkinSamples.isEmpty()) {
+                // Use a default physiological baseline if no historical data is available.
+                37.0
+            } else {
+                previousSkinSamples.map { it.temperature.toDouble() }.average()
+            }
+            baselineCache = dayOfSlice to calculatedBaseline
+            calculatedBaseline
         }
 
         val deltas = skinSamples.map { sample ->
@@ -95,6 +111,7 @@ internal suspend fun syncTemperature(
         )
     }
 
+    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("4711 About to insert {$records.size()} samples")
     // AMBIENT and UNKNOWN are skipped as they are not supported by Health Connect
     HealthConnectUtils.insertRecords(records, healthConnectClient)
 }
