@@ -39,7 +39,6 @@ import nodomain.freeyourgadget.gadgetbridge.entities.FemometerVinca2TemperatureS
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState;
-import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLEDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLESingleDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
@@ -295,8 +294,6 @@ public class FemometerVinca2DeviceSupport extends AbstractBTLESingleDeviceSuppor
             temperatureSample.setDeviceId(deviceId);
             temperatureSample.setUserId(userId);
             temperatureSample.setTemperature(temperature);
-            temperatureSample.setTemperatureType(TemperatureSample.TYPE_BODY);
-            temperatureSample.setTemperatureLocation(TemperatureSample.LOCATION_MOUTH);
             sampleProvider.addSample(temperatureSample);
         } catch (Exception e) {
             LOG.error("Error acquiring database", e);

@@ -12,6 +12,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -103,6 +104,7 @@ class HealthConnectUtils(private val preferenceFragmentCompat: PreferenceFragmen
         }
     }
 
+    @SuppressLint("RestrictedApi")
     private fun permissionCallback(granted: Set<String>) {
         if (preferenceFragmentCompat == null) return
         val context = preferenceFragmentCompat.context
@@ -185,13 +187,32 @@ class HealthConnectUtils(private val preferenceFragmentCompat: PreferenceFragmen
 
         GlobalScope.launch(Dispatchers.IO) {
             try {
-                healthConnectDataSyncImp(context, healthConnectClient, summaryCallback, mainHandler, forceFullResync)
-                updateSyncStatus(
-                    "Finished Health Connect Data Sync for all selected devices.",
-                    false,
-                    summaryCallback,
-                    mainHandler
-                )
+                val prefs = GBApplication.getPrefs()
+                val selectedDevices = prefs.getStringSet("health_connect_devices_multiselect", HashSet(20))
+
+                if (selectedDevices.isNullOrEmpty()) {
+                    updateSyncStatus(
+                        "No devices selected for Health Connect sync",
+                        false,
+                        summaryCallback,
+                        mainHandler
+                    )
+                }else {
+                    healthConnectDataSyncImp(
+                        context,
+                        selectedDevices,
+                        healthConnectClient,
+                        summaryCallback,
+                        mainHandler,
+                        forceFullResync
+                    )
+                    updateSyncStatus(
+                        "Finished Health Connect Data Sync for all selected devices.",
+                        false,
+                        summaryCallback,
+                        mainHandler
+                    )
+                }
             } catch (e: Exception) {
                 LOG.error("Error during healthConnectDataSyncImp for Health Connect", e)
                 updateSyncStatus(
@@ -208,19 +229,13 @@ class HealthConnectUtils(private val preferenceFragmentCompat: PreferenceFragmen
 
     private suspend fun healthConnectDataSyncImp(
         context: Context,
+        selectedDevices: Set<String>,
         healthConnectClient: HealthConnectClient,
         summaryCallback: BiConsumer<String, Boolean>?,
         mainHandler: Handler,
         forceFullResync: Boolean
     ) {
         val offset = ZonedDateTime.now(TimeZone.getDefault().toZoneId()).offset
-        val prefs = GBApplication.getPrefs()
-        val selectedDevices = prefs.getStringSet("health_connect_devices_multiselect", HashSet(20))
-
-        if (selectedDevices.isNullOrEmpty()) {
-            LOG.warn("No devices selected for Health Connect sync")
-            return
-        }
 
         val manager = GBApplication.app().deviceManager
         val syncIntervalInSeconds: Long = 24 * 60 * 60 // 24 hour chunks
