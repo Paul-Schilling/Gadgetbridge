@@ -146,6 +146,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                 healthConnectManualSync.setOnPreferenceClickListener(preference -> {
                     HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(getContext());
                     if (healthConnectClient == null) {
+                        LOG.warn("Health Connect Client could not be initialized for manual sync.");
                         return false;
                     }
                     healthConnectUtils.healthConnectDataSync(getContext(), healthConnectClient, (summary, inProgress) -> {

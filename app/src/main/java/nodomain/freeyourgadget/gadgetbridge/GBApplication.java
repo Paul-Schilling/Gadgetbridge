@@ -70,6 +70,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -139,7 +140,7 @@ public class GBApplication extends Application {
     private static volatile ShutdownHook SHUTDOWN_HOOK;
 
     private static GBApplication context;
-    private static final Lock dbLock = new ReentrantLock();
+    private static final Semaphore dbSemaphore = new Semaphore(1);
     private static DeviceService deviceService;
     private static SharedPreferences sharedPrefs;
     private static final String PREFS_VERSION = "shared_preferences_version";
@@ -500,9 +501,10 @@ public class GBApplication extends Application {
      */
     public static DBHandler acquireDB() throws GBException {
         try {
-            if (dbLock.tryLock(30, TimeUnit.SECONDS)) {
+            if (dbSemaphore.tryAcquire(30, TimeUnit.SECONDS)) {
                 return lockHandler;
             }
+            Log.i(TAG, "Timeout while waiting for DB lock");
         } catch (InterruptedException ex) {
             Log.i(TAG, "Interrupted while waiting for DB lock");
         }
@@ -516,7 +518,7 @@ public class GBApplication extends Application {
      * @see #acquireDB()
      */
     public static void releaseDB() {
-        dbLock.unlock();
+        dbSemaphore.release();
     }
 
     public static boolean isRunningMarshmallowOrLater() {
