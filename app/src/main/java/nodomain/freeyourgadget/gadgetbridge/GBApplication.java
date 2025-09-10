@@ -769,56 +769,46 @@ public class GBApplication extends Application {
         }
     }
 
-    private void migrateStringPrefToPerDevicePref(String globalPref, String globalPrefDefault, String perDevicePref, ArrayList<DeviceType> deviceTypes) {
+    private void migrateStringPrefToPerDevicePref(String globalPref, String globalPrefDefault, String perDevicePref, ArrayList<DeviceType> deviceTypes, DaoSession daoSession) {
         SharedPreferences.Editor editor = sharedPrefs.edit();
         String globalPrefValue = prefs.getString(globalPref, globalPrefDefault);
-        try (DBHandler db = acquireDB()) {
-            DaoSession daoSession = db.getDaoSession();
-            List<Device> activeDevices = DBHelper.getActiveDevices(daoSession);
-            for (Device dbDevice : activeDevices) {
-                SharedPreferences deviceSpecificSharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(dbDevice.getIdentifier());
-                if (deviceSpecificSharedPrefs != null) {
-                    SharedPreferences.Editor deviceSharedPrefsEdit = deviceSpecificSharedPrefs.edit();
-                    DeviceType deviceType = DeviceType.fromName(dbDevice.getTypeName());
+        List<Device> activeDevices = DBHelper.getActiveDevices(daoSession);
+        for (Device dbDevice : activeDevices) {
+            SharedPreferences deviceSpecificSharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(dbDevice.getIdentifier());
+            if (deviceSpecificSharedPrefs != null) {
+                SharedPreferences.Editor deviceSharedPrefsEdit = deviceSpecificSharedPrefs.edit();
+                DeviceType deviceType = DeviceType.fromName(dbDevice.getTypeName());
 
-                    if (deviceTypes.contains(deviceType)) {
-                        Log.i(TAG, "migrating global string preference " + globalPref + " for " + deviceType.name() + " " + dbDevice.getIdentifier());
-                        deviceSharedPrefsEdit.putString(perDevicePref, globalPrefValue);
-                    }
-                    deviceSharedPrefsEdit.apply();
+                if (deviceTypes.contains(deviceType)) {
+                    Log.i(TAG, "migrating global string preference " + globalPref + " for " + deviceType.name() + " " + dbDevice.getIdentifier());
+                    deviceSharedPrefsEdit.putString(perDevicePref, globalPrefValue);
                 }
+                deviceSharedPrefsEdit.apply();
             }
-            editor.remove(globalPref);
-            editor.apply();
-        } catch (Exception e) {
-            Log.w(TAG, "error acquiring DB lock");
         }
+        editor.remove(globalPref);
+        editor.apply();
     }
 
-    private void migrateBooleanPrefToPerDevicePref(String globalPref, Boolean globalPrefDefault, String perDevicePref, ArrayList<DeviceType> deviceTypes) {
+    private void migrateBooleanPrefToPerDevicePref(String globalPref, Boolean globalPrefDefault, String perDevicePref, ArrayList<DeviceType> deviceTypes, DaoSession daoSession) {
         SharedPreferences.Editor editor = sharedPrefs.edit();
         boolean globalPrefValue = prefs.getBoolean(globalPref, globalPrefDefault);
-        try (DBHandler db = acquireDB()) {
-            DaoSession daoSession = db.getDaoSession();
-            List<Device> activeDevices = DBHelper.getActiveDevices(daoSession);
-            for (Device dbDevice : activeDevices) {
-                SharedPreferences deviceSpecificSharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(dbDevice.getIdentifier());
-                if (deviceSpecificSharedPrefs != null) {
-                    SharedPreferences.Editor deviceSharedPrefsEdit = deviceSpecificSharedPrefs.edit();
-                    DeviceType deviceType = DeviceType.fromName(dbDevice.getTypeName());
+        List<Device> activeDevices = DBHelper.getActiveDevices(daoSession);
+        for (Device dbDevice : activeDevices) {
+            SharedPreferences deviceSpecificSharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(dbDevice.getIdentifier());
+            if (deviceSpecificSharedPrefs != null) {
+                SharedPreferences.Editor deviceSharedPrefsEdit = deviceSpecificSharedPrefs.edit();
+                DeviceType deviceType = DeviceType.fromName(dbDevice.getTypeName());
 
-                    if (deviceTypes.contains(deviceType)) {
-                        Log.i(TAG, "migrating global boolean preference " + globalPref + " for " + deviceType.name() + " " + dbDevice.getIdentifier());
-                        deviceSharedPrefsEdit.putBoolean(perDevicePref, globalPrefValue);
-                    }
-                    deviceSharedPrefsEdit.apply();
+                if (deviceTypes.contains(deviceType)) {
+                    Log.i(TAG, "migrating global boolean preference " + globalPref + " for " + deviceType.name() + " " + dbDevice.getIdentifier());
+                    deviceSharedPrefsEdit.putBoolean(perDevicePref, globalPrefValue);
                 }
+                deviceSharedPrefsEdit.apply();
             }
-            editor.remove(globalPref);
-            editor.apply();
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to migrate " + globalPref, e);
         }
+        editor.remove(globalPref);
+        editor.apply();
     }
 
     private void migrateDeviceTypes() {
@@ -1091,28 +1081,48 @@ public class GBApplication extends Application {
             }
         }
         if (oldVersion < 6) {
-            migrateBooleanPrefToPerDevicePref("mi2_enable_button_action", false, "button_action_enable", new ArrayList<>(Collections.singletonList(MIBAND2)));
-            migrateBooleanPrefToPerDevicePref("mi2_button_action_vibrate", false, "button_action_vibrate", new ArrayList<>(Collections.singletonList(MIBAND2)));
-            migrateStringPrefToPerDevicePref("mi_button_press_count", "6", "button_action_press_count", new ArrayList<>(Collections.singletonList(MIBAND2)));
-            migrateStringPrefToPerDevicePref("mi_button_press_count_max_delay", "2000", "button_action_press_max_interval", new ArrayList<>(Collections.singletonList(MIBAND2)));
-            migrateStringPrefToPerDevicePref("mi_button_press_count_match_delay", "0", "button_action_broadcast_delay", new ArrayList<>(Collections.singletonList(MIBAND2)));
-            migrateStringPrefToPerDevicePref("mi_button_press_broadcast", "nodomain.freeyourgadget.gadgetbridge.ButtonPressed", "button_action_broadcast", new ArrayList<>(Collections.singletonList(MIBAND2)));
+            try (DBHandler db = acquireDB()) {
+                DaoSession daoSession = db.getDaoSession();
+                migrateBooleanPrefToPerDevicePref("mi2_enable_button_action", false, "button_action_enable", new ArrayList<>(Collections.singletonList(MIBAND2)), daoSession);
+                migrateBooleanPrefToPerDevicePref("mi2_button_action_vibrate", false, "button_action_vibrate", new ArrayList<>(Collections.singletonList(MIBAND2)), daoSession);
+                migrateStringPrefToPerDevicePref("mi_button_press_count", "6", "button_action_press_count", new ArrayList<>(Collections.singletonList(MIBAND2)), daoSession);
+                migrateStringPrefToPerDevicePref("mi_button_press_count_max_delay", "2000", "button_action_press_max_interval", new ArrayList<>(Collections.singletonList(MIBAND2)), daoSession);
+                migrateStringPrefToPerDevicePref("mi_button_press_count_match_delay", "0", "button_action_broadcast_delay", new ArrayList<>(Collections.singletonList(MIBAND2)), daoSession);
+                migrateStringPrefToPerDevicePref("mi_button_press_broadcast", "nodomain.freeyourgadget.gadgetbridge.ButtonPressed", "button_action_broadcast", new ArrayList<>(Collections.singletonList(MIBAND2)), daoSession);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to migrate prefs", e);
+            }
         }
         if (oldVersion < 7) {
-            migrateStringPrefToPerDevicePref("mi_reserve_alarm_calendar", "0", "reserve_alarms_calendar", new ArrayList<>(Arrays.asList(MIBAND, MIBAND2)));
+            try (DBHandler db = acquireDB()) {
+                DaoSession daoSession = db.getDaoSession();
+                migrateStringPrefToPerDevicePref("mi_reserve_alarm_calendar", "0", "reserve_alarms_calendar", new ArrayList<>(Arrays.asList(MIBAND, MIBAND2)), daoSession);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to migrate prefs", e);
+            }
         }
 
         if (oldVersion < 8) {
             for (int i = 1; i <= 16; i++) {
                 String message = prefs.getString("canned_message_dismisscall_" + i, null);
                 if (message != null) {
-                    migrateStringPrefToPerDevicePref("canned_message_dismisscall_" + i, "", "canned_message_dismisscall_" + i, new ArrayList<>(Collections.singletonList(PEBBLE)));
+                    try (DBHandler db = acquireDB()) {
+                        DaoSession daoSession = db.getDaoSession();
+                        migrateStringPrefToPerDevicePref("canned_message_dismisscall_" + i, "", "canned_message_dismisscall_" + i, new ArrayList<>(Collections.singletonList(PEBBLE)), daoSession);
+                    } catch (Exception e) {
+                        Log.e(TAG, "Failed to migrate prefs", e);
+                    }
                 }
             }
             for (int i = 1; i <= 16; i++) {
                 String message = prefs.getString("canned_reply_" + i, null);
                 if (message != null) {
-                    migrateStringPrefToPerDevicePref("canned_reply_" + i, "", "canned_reply_" + i, new ArrayList<>(Collections.singletonList(PEBBLE)));
+                    try (DBHandler db = acquireDB()) {
+                        DaoSession daoSession = db.getDaoSession();
+                        migrateStringPrefToPerDevicePref("canned_reply_" + i, "", "canned_reply_" + i, new ArrayList<>(Collections.singletonList(PEBBLE)), daoSession);
+                    } catch (Exception e) {
+                        Log.e(TAG, "Failed to migrate prefs", e);
+                    }
                 }
             }
         }
@@ -1120,7 +1130,7 @@ public class GBApplication extends Application {
             try (DBHandler db = acquireDB()) {
                 DaoSession daoSession = db.getDaoSession();
                 List<Device> activeDevices = DBHelper.getActiveDevices(daoSession);
-                migrateBooleanPrefToPerDevicePref("transliteration", false, "pref_transliteration_enabled", (ArrayList) activeDevices);
+                migrateBooleanPrefToPerDevicePref("transliteration", false, "pref_transliteration_enabled", (ArrayList) activeDevices, daoSession);
                 Log.w(TAG, "migrating transliteration settings");
             } catch (Exception e) {
                 Log.e(TAG, "Failed to migrate prefs to version 9", e);
