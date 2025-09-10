@@ -1,14 +1,18 @@
-/*  Copyright (C) 2025 Gideon Zenz
+/*  Copyright (C) 2023-2024 Gideon Zenz
+
     This file is part of Gadgetbridge.
+
     Gadgetbridge is free software: you can redistribute it and/or modify
-    it under the terms of a GNU Affero General Public License as published
-    by the a Software Foundation, either version 3 of the License, or
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
     (at your option) any later version.
+
     Gadgetbridge is distributed in the hope that it will be useful,
     but WITHOUT ANY WARRANTY; without even the implied warranty of
     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
     GNU Affero General Public License for more details.
-    You on should have received a copy of the GNU Affero General Public License
+
+    You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 
@@ -28,6 +32,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
+private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
 private var baselineCache: Pair<Instant, Double>? = null
 internal suspend fun syncTemperature(
     offset: ZoneOffset,
@@ -44,7 +49,7 @@ internal suspend fun syncTemperature(
     val bodySamples = samples.filter { it.temperatureType == TemperatureSample.TYPE_BODY }
     val skinSamples = samples.filter { it.temperatureType == TemperatureSample.TYPE_SKIN }
 
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${samples.size} temperature samples, of which ${bodySamples.size} are body and ${skinSamples.size} are skin samples")
+    LOG.info("Found ${samples.size} temperature samples, of which ${bodySamples.size} are body and ${skinSamples.size} are skin samples")
 
     if (bodySamples.isEmpty() && skinSamples.isEmpty()) return
 
@@ -89,19 +94,24 @@ internal suspend fun syncTemperature(
             calculatedBaseline
         }
 
+        val recordStartTime = Instant.ofEpochMilli(skinSamples.first().timestamp)
+        // Ensure endTime is strictly after the last sample's timestamp and also strictly after startTime.
+        val recordEndTime = Instant.ofEpochMilli(skinSamples.last().timestamp).plusMillis(1)
+
         val deltas = skinSamples.map { sample ->
             val deltaValue = sample.temperature.toDouble() - baselineTemp
+            val deltaTimestamp = Instant.ofEpochMilli(sample.timestamp)
             SkinTemperatureRecord.Delta(
-                time = Instant.ofEpochMilli(sample.timestamp),
+                time = deltaTimestamp,
                 delta = TemperatureDelta.celsius(deltaValue)
             )
         }
 
         records.add(
             SkinTemperatureRecord(
-                startTime = Instant.ofEpochMilli(skinSamples.first().timestamp),
+                startTime = recordStartTime,
                 startZoneOffset = offset,
-                endTime = Instant.ofEpochMilli(skinSamples.last().timestamp),
+                endTime = recordEndTime, // Adjusted endTime
                 endZoneOffset = offset,
                 deltas = deltas,
                 baseline = Temperature.celsius(baselineTemp),

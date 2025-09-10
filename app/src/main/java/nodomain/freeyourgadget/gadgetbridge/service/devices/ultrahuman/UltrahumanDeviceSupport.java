@@ -76,7 +76,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.GenericHeartRateSampleProvid
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericHrvValueSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericSpo2SampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericStressSampleProvider;
-import nodomain.freeyourgadget.gadgetbridge.devices.GenericTemperatureSampleProvider;
+import nodomain.freeyourgadget.gadgetbridge.devices.ultrahuman.UltrahumanTemperatureSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.ultrahuman.UltrahumanConstants;
 import nodomain.freeyourgadget.gadgetbridge.devices.ultrahuman.UltrahumanExercise;
 import nodomain.freeyourgadget.gadgetbridge.devices.ultrahuman.UltrahumanExerciseData;
@@ -641,7 +641,7 @@ public class UltrahumanDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
         if (temperatureMax != 0.0f || temperatureMin != 0.0f) {
             float temperature = (temperatureMax + temperatureMin) / 2.0f;
-            GenericTemperatureSampleProvider provider = new GenericTemperatureSampleProvider(device, session);
+            UltrahumanTemperatureSampleProvider provider = new UltrahumanTemperatureSampleProvider(device, session);
             GenericTemperatureSample sample = new GenericTemperatureSample();
             sample.setTimestamp(timestampTemp * 1000L);
             sample.setDeviceId(deviceId);
