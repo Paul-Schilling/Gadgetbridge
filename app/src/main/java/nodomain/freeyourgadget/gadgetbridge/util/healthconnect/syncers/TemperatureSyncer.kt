@@ -40,16 +40,15 @@ internal suspend fun syncTemperature(
 ) {
     val provider = gbDevice.deviceCoordinator.getTemperatureSampleProvider(gbDevice, db.daoSession) ?: return
     val samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${samples.size} temperature samples")
-
-    if (samples.isEmpty()) return
-
-    val records = mutableListOf<Record>()
 
     val bodySamples = samples.filter { it.temperatureType == TemperatureSample.TYPE_BODY }
     val skinSamples = samples.filter { it.temperatureType == TemperatureSample.TYPE_SKIN }
 
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("4711 Found ${bodySamples.size} body and ${skinSamples.size} skin samples")
+    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${samples.size} temperature samples, of which ${bodySamples.size} are body and ${skinSamples.size} are skin samples")
+
+    if (bodySamples.isEmpty() && skinSamples.isEmpty()) return
+
+    val records = mutableListOf<Record>()
 
     // Process BODY samples
     for (sample in bodySamples) {
@@ -111,7 +110,6 @@ internal suspend fun syncTemperature(
         )
     }
 
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("4711 About to insert {$records.size()} samples")
     // AMBIENT and UNKNOWN are skipped as they are not supported by Health Connect
     HealthConnectUtils.insertRecords(records, healthConnectClient)
 }
