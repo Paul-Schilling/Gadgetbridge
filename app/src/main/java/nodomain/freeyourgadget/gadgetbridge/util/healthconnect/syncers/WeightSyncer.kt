@@ -1,4 +1,4 @@
-/*  Copyright (C) 2023-2024 Gideon Zenz
+/*  Copyright (C) 2025 Gideon Zenz
 
     This file is part of Gadgetbridge.
 
