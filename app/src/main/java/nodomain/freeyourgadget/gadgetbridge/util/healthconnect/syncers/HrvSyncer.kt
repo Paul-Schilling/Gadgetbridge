@@ -1,4 +1,4 @@
-/*  Copyright (C) 2023-2024 Gideon Zenz
+/*  Copyright (C) 2025 Gideon Zenz
 
     This file is part of Gadgetbridge.
 
@@ -40,22 +40,24 @@ internal suspend fun syncHrv(
     val summaryProvider = coordinator.getHrvSummarySampleProvider(gbDevice, db.daoSession)
     val records = mutableListOf<Record>()
 
-    if (summaryProvider != null) {
-        val summarySamples = summaryProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
-        if (summarySamples.isNotEmpty()) {
-            LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${summarySamples.size} hrv summary samples")
-            for (sample in summarySamples) {
-                if (sample.lastNightAverage > 0) {
-                    val timestamp = Instant.ofEpochMilli(sample.timestamp)
-                    records.add(
-                        HeartRateVariabilityRmssdRecord(
-                            time = timestamp,
-                            zoneOffset = offset,
-                            heartRateVariabilityMillis = sample.lastNightAverage.toDouble(),
-                            metadata = metadata
-                        )
+    if (summaryProvider == null) {
+        return
+    }
+
+    val summarySamples = summaryProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
+    if (summarySamples.isNotEmpty()) {
+        LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${summarySamples.size} hrv summary samples")
+        for (sample in summarySamples) {
+            if (sample.lastNightAverage > 0) {
+                val timestamp = Instant.ofEpochMilli(sample.timestamp)
+                records.add(
+                    HeartRateVariabilityRmssdRecord(
+                        time = timestamp,
+                        zoneOffset = offset,
+                        heartRateVariabilityMillis = sample.lastNightAverage.toDouble(),
+                        metadata = metadata
                     )
-                }
+                )
             }
         }
     }

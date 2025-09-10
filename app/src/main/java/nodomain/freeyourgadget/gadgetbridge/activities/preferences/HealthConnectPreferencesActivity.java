@@ -56,10 +56,6 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSync
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils;
 
 public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2 {
-    protected String fragmentTag() {
-        return HealthConnectPreferencesFragment.FRAGMENT_TAG;
-    }
-
     @Override
     protected PreferenceFragmentCompat newFragment() {
         return new HealthConnectPreferencesFragment();
@@ -68,7 +64,6 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
     public static class HealthConnectPreferencesFragment extends AbstractPreferenceFragment {
         protected static final Logger LOG = LoggerFactory.getLogger(HealthConnectPreferencesFragment.class);
 
-        static final String FRAGMENT_TAG = "HEALTH_CONNECT_PREFERENCES_FRAGMENT";
         private static final String HEALTH_CONNECT_SYNC_WORKER_TAG = "HealthConnectSyncWorker";
         private static final int MIN_SYNC_INTERVAL_MINUTES = 15;
 
