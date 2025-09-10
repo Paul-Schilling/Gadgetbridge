@@ -1,13 +1,17 @@
 /*  Copyright (C) 2025 LLan, Gideon Zenz
+
     This file is part of Gadgetbridge.
+
     Gadgetbridge is free software: you can redistribute it and/or modify
-    it under the terms of a GNU Affero General Public License as published
-    by the a Software Foundation, either version 3 of the License, or
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
     (at your option) any later version.
+
     Gadgetbridge is distributed in the hope that it will be useful,
     but WITHOUT ANY WARRANTY; without even the implied warranty of
     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
     GNU Affero General Public License for more details.
+
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
@@ -57,29 +61,17 @@ import java.util.function.BiConsumer
 class HealthConnectUtils(private val preferenceFragmentCompat: PreferenceFragmentCompat?) {
     val activityResultLauncher: ActivityResultLauncher<Set<String>>?
     val requiredHealthConnectPermissions: Set<String> = setOf(
-        HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getWritePermission(StepsRecord::class),
-        HealthPermission.getReadPermission(HeartRateRecord::class),
         HealthPermission.getWritePermission(HeartRateRecord::class),
-        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         HealthPermission.getWritePermission(ExerciseSessionRecord::class),
-        HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getWritePermission(SleepSessionRecord::class),
-        HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
         HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
-        HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getWritePermission(DistanceRecord::class),
-        HealthPermission.getReadPermission(Vo2MaxRecord::class),
         HealthPermission.getWritePermission(Vo2MaxRecord::class),
-        HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
         HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class),
-        HealthPermission.getReadPermission(WeightRecord::class),
         HealthPermission.getWritePermission(WeightRecord::class),
-        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
         HealthPermission.getWritePermission(OxygenSaturationRecord::class),
-        HealthPermission.getReadPermission(BodyTemperatureRecord::class),
         HealthPermission.getWritePermission(BodyTemperatureRecord::class),
-        HealthPermission.getReadPermission(SkinTemperatureRecord::class),
         HealthPermission.getWritePermission(SkinTemperatureRecord::class)
     )
 
@@ -338,8 +330,6 @@ class HealthConnectUtils(private val preferenceFragmentCompat: PreferenceFragmen
                         queryStartTs,
                         currentSliceEndTs
                     )
-                    logHealthConnectData(healthConnectClient, queryStartTs, currentSliceEndTs)
-
                     GBApplication.acquireDB().use { db ->
                         when (dataType) {
                             HealthConnectDataType.ACTIVITY -> {
@@ -520,41 +510,6 @@ class HealthConnectUtils(private val preferenceFragmentCompat: PreferenceFragmen
                 healthConnectClient.insertRecords(records)
             } catch (e: Exception) {
                 LOG.error("Error inserting records into Health Connect", e)
-            }
-        }
-
-        private suspend fun logHealthConnectData(
-            healthConnectClient: HealthConnectClient,
-            start: Instant,
-            end: Instant
-        ) {
-            LOG.info("--- Logging existing Health Connect data from {} to {} ---", start, end)
-            logRecords<StepsRecord>(healthConnectClient, ReadRecordsRequest(StepsRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Steps")
-            logRecords<HeartRateRecord>(healthConnectClient, ReadRecordsRequest(HeartRateRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "HeartRate")
-            logRecords<ExerciseSessionRecord>(healthConnectClient, ReadRecordsRequest(ExerciseSessionRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "ExerciseSession")
-            logRecords<SleepSessionRecord>(healthConnectClient, ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "SleepSession")
-            logRecords<Vo2MaxRecord>(healthConnectClient, ReadRecordsRequest(Vo2MaxRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Vo2Max")
-            logRecords<HeartRateVariabilityRmssdRecord>(healthConnectClient, ReadRecordsRequest(HeartRateVariabilityRmssdRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "HRV")
-            logRecords<WeightRecord>(healthConnectClient, ReadRecordsRequest(WeightRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Weight")
-            logRecords<OxygenSaturationRecord>(healthConnectClient, ReadRecordsRequest(OxygenSaturationRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "SpO2")
-            logRecords<BodyTemperatureRecord>(healthConnectClient, ReadRecordsRequest(BodyTemperatureRecord::class, timeRangeFilter = TimeRangeFilter.between(start, end)), "Temperature")
-            LOG.info("--- Finished logging existing HealthConnect data ---")
-        }
-
-        private suspend fun <T : Record> logRecords(
-            healthConnectClient: HealthConnectClient,
-            request: ReadRecordsRequest<T>,
-            recordType: String
-        ) {
-            try {
-                val response = healthConnectClient.readRecords(request)
-                LOG.info("Found {} {} records in Health Connect:", response.records.size, recordType)
-                if (response.records.isNotEmpty()) {
-                    LOG.debug("First record: {}", response.records.first())
-                    LOG.debug("Last record: {}", response.records.last())
-                }
-            } catch (e: Exception) {
-                LOG.error("Error reading $recordType records from Health Connect", e)
             }
         }
     }
