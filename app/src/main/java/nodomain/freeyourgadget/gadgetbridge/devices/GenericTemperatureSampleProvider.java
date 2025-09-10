@@ -1,4 +1,5 @@
 /*  Copyright (C) 2025  Thomas Kuehne
+    Copyright (C) 2023-2024 Alicia Hormann (Original AbstractTemperatureSample)
 
     This file is part of Gadgetbridge.
 
@@ -21,36 +22,29 @@ import androidx.annotation.NonNull;
 
 import de.greenrobot.dao.AbstractDao;
 import de.greenrobot.dao.Property;
+import nodomain.freeyourgadget.gadgetbridge.entities.AbstractTemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession;
-import nodomain.freeyourgadget.gadgetbridge.entities.GenericTemperatureSample;
-import nodomain.freeyourgadget.gadgetbridge.entities.GenericTemperatureSampleDao;
+// import nodomain.freeyourgadget.gadgetbridge.entities.GenericTemperatureSample; // No longer directly used here for return types
+// import nodomain.freeyourgadget.gadgetbridge.entities.GenericTemperatureSampleDao; // No longer directly used here
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 
-public class GenericTemperatureSampleProvider extends AbstractTimeSampleProvider<GenericTemperatureSample> {
+public abstract class GenericTemperatureSampleProvider<T extends AbstractTemperatureSample> extends AbstractTimeSampleProvider<T> {
     public GenericTemperatureSampleProvider(final GBDevice device, final DaoSession session) {
         super(device, session);
     }
 
     @NonNull
     @Override
-    public AbstractDao<GenericTemperatureSample, ?> getSampleDao() {
-        return getSession().getGenericTemperatureSampleDao();
-    }
+    public abstract AbstractDao<T, ?> getSampleDao();
 
     @NonNull
     @Override
-    protected Property getTimestampSampleProperty() {
-        return GenericTemperatureSampleDao.Properties.Timestamp;
-    }
+    protected abstract Property getTimestampSampleProperty();
 
     @NonNull
     @Override
-    protected Property getDeviceIdentifierSampleProperty() {
-        return GenericTemperatureSampleDao.Properties.DeviceId;
-    }
+    protected abstract Property getDeviceIdentifierSampleProperty();
 
     @Override
-    public GenericTemperatureSample createSample() {
-        return new GenericTemperatureSample();
-    }
+    public abstract T createSample();
 }

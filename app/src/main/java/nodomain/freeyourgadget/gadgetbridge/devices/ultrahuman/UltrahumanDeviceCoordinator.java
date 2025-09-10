@@ -41,7 +41,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.GenericHeartRateSampleProvid
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericHrvValueSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericSpo2SampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericStressSampleProvider;
-import nodomain.freeyourgadget.gadgetbridge.devices.GenericTemperatureSampleProvider;
+// import nodomain.freeyourgadget.gadgetbridge.devices.GenericTemperatureSampleProvider; // No longer directly instantiated
 import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.ultrahuman.samples.UltrahumanActivitySampleProvider;
@@ -177,7 +177,7 @@ public class UltrahumanDeviceCoordinator extends AbstractBLEDeviceCoordinator {
 
     @Override
     public TimeSampleProvider<? extends TemperatureSample> getTemperatureSampleProvider(GBDevice device, DaoSession session) {
-        return new GenericTemperatureSampleProvider(device, session);
+        return new UltrahumanTemperatureSampleProvider(device, session);
     }
 
     @Override

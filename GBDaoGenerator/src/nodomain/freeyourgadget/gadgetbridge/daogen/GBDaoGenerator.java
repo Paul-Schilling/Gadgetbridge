@@ -95,6 +95,7 @@ public class GBDaoGenerator {
         addHuamiExtendedActivitySample(schema, user, device);
         addHuamiStressSample(schema, user, device);
         addHuamiSpo2Sample(schema, user, device);
+        addHuamiZeppOsSkinTemperatureSample(schema, user, device);
         addHuamiHeartRateManualSample(schema, user, device);
         addHuamiHeartRateMaxSample(schema, user, device);
         addHuamiHeartRateRestingSample(schema, user, device);
@@ -389,6 +390,15 @@ public class GBDaoGenerator {
         spo2sample.addIntProperty("typeNum").notNull().codeBeforeGetter(OVERRIDE);
         spo2sample.addIntProperty(SAMPLE_SPO2).notNull().codeBeforeGetter(OVERRIDE);
         return spo2sample;
+    }
+
+    private static Entity addHuamiZeppOsSkinTemperatureSample(Schema schema, Entity user, Entity device) {
+        Entity temperatureSample = addEntity(schema, "HuamiZeppOsSkinTemperatureSample");
+        addCommonTimeSampleProperties("GenericTemperatureSample", temperatureSample, user, device);
+        temperatureSample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE).codeBeforeGetter(
+                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_SKIN + "; }\n" +
+                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_WRIST + "; }");
+        return temperatureSample;
     }
 
     private static Entity addHuamiHeartRateManualSample(Schema schema, Entity user, Entity device) {
