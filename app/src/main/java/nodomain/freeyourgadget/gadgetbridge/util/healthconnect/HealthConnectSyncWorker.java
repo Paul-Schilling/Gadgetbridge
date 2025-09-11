@@ -27,7 +27,6 @@ import androidx.work.CoroutineWorker;
 import androidx.work.ForegroundInfo;
 import androidx.work.WorkerParameters;
 import kotlin.coroutines.Continuation;
-import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,6 +35,7 @@ import java.util.concurrent.CountDownLatch;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider;
 public class HealthConnectSyncWorker extends CoroutineWorker {
     private static final Logger LOG = LoggerFactory.getLogger(HealthConnectSyncWorker.class);
     private static final int NOTIFICATION_ID = 123; // Unique ID for the notification
@@ -50,10 +50,10 @@ public class HealthConnectSyncWorker extends CoroutineWorker {
         LOG.info("Health Connect sync worker started");
         try {
             setForegroundAsync(createForegroundInfo());
-            HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(getApplicationContext());
+            HealthConnectClient healthConnectClient = HealthConnectClientProvider.INSTANCE.healthConnectInit(getApplicationContext());
             if (healthConnectClient != null) {
                 CountDownLatch latch = new CountDownLatch(1);
-                new HealthConnectUtils(null).healthConnectDataSync(getApplicationContext(), healthConnectClient, null, latch::countDown);
+                new HealthConnectUtils().healthConnectDataSync(getApplicationContext(), healthConnectClient, null, latch::countDown);
                 latch.await();
             }
             return Result.success();

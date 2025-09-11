@@ -3864,29 +3864,6 @@
     <string name="chart_cycling_point_label_speed">%.1f km/h</string>
     <string name="toast_setting_requires_reconnect">This setting will take effect after a reconnect</string>
 
-    <!-- Export Health Connect preferences -->
-    <string name="healthconnect_settings">Health Connect</string>
-    <string name="pref_health_connect_enabled">Enable Health Connect Export</string>
-    <string name="pref_health_connect_manual_settings">Manage Health Connect Data</string>
-    <string name="pref_health_connect_manual_sync">Trigger a Health Connect Data Sync</string>
-    <string name="pref_health_connect_disable_notice">To disable Health Connect Export, remove all Permissions of Gadgetbridge from the Health Connect App</string>
-    <string name="pref_health_connect_sync_notice">Depending on the amount of data, a Health Connect sync might take several minutes. A popup will appear once it is finished</string>
-    <string name="pref_health_connect_device_selection">Select devices</string>
-    <string name="pref_health_connect_device_selection_summary">Select which devices to include the data from for sharing with Health Connect</string>
-    <string name="pref_health_connect_manual_sync_title">Manual Sync</string>
-    <string name="health_connect_unsupported">Health Connect not supported on this Android Version</string>
-    <string name="health_connect_update_required">Health Connect Provider Update Required</string>
-    <string name="pref_title_healthconnect_sync_interval">Sync interval</string>
-    <string name="pref_health_connect_sync_interval">Sync Interval</string>
-    <string name="pref_health_connect_sync_interval_summary">Sync interval in minutes. The minimum is 15 minutes. Set to 0 to disable automatic syncing.</string>
-    <string name="pref_health_connect_sync_autofetch_notice">For background sync to work reliably, please also configure Settings → Automations → Auto fetch activity data to a value equal to or shorter than the Health Connect sync interval.</string>
-    <string name="pref_health_connect_sync_on_event_title">Sync after device sync</string>
-    <string name="pref_health_connect_sync_on_event_summary">Sync to Health Connect after a selected device has finished syncing its activity data.</string>
-    <string name="health_connect_permissions_rationale_title">Privacy Policy and Permissions</string>
-    <string name="health_connect_permissions_rationale_message">Gadgetbridge collects data from your devices and, with your permission, shares it with Health Connect. This data is stored on your device and is not shared with any third parties.</string>
-    <string name="health_connect_sync_notification_title">Health Connect Sync</string>
-    <string name="health_connect_sync_notification_message">Syncing data with Health Connect...</string>
-
     <!-- Camera strings -->
     <string name="open_camera">Open Camera</string>
     <string name="toast_camera_permission_required">Camera permission is required for this function.</string>
@@ -4350,4 +4327,48 @@
     <string name="rotate_screen">Rotate screen</string>
     <string name="filter_charts">Filter charts</string>
     <string name="recovery_heart_rate">Recovery Heart rate</string>
+
+    <!-- Export Health Connect preferences -->
+    <string name="healthconnect_settings">Health Connect</string>
+    <string name="pref_health_connect_enabled">Enable Health Connect Export</string>
+    <string name="pref_health_connect_manual_settings">Manage Health Connect Data</string>
+    <string name="pref_health_connect_manual_sync">Trigger a Health Connect Data Sync</string>
+    <string name="pref_health_connect_disable_notice">To disable Health Connect Export, remove all Permissions of Gadgetbridge from the Health Connect App</string>
+    <string name="pref_health_connect_sync_notice">Depending on the amount of data, a Health Connect sync might take several minutes. A popup will appear once it is finished</string>
+    <string name="pref_health_connect_device_selection">Select devices</string>
+    <string name="pref_health_connect_device_selection_summary">Select which devices to include the data from for sharing with Health Connect</string>
+    <string name="pref_health_connect_manual_sync_title">Manual Sync</string>
+    <string name="health_connect_unsupported">Health Connect not supported on this Android Version</string>
+    <string name="health_connect_update_required">Health Connect Provider Update Required</string>
+    <string name="pref_title_healthconnect_sync_interval">Sync interval</string>
+    <string name="pref_health_connect_sync_interval">Sync Interval</string>
+    <string name="pref_health_connect_sync_interval_summary">Sync interval in minutes. The minimum is 15 minutes. Set to 0 to disable automatic syncing.</string>
+    <string name="pref_health_connect_sync_on_event_summary_short">Manual sync only.</string>
+    <string name="health_connect_minutes_short">min.</string>
+    <string name="pref_health_connect_sync_autofetch_notice">For background sync to work reliably, please also configure Settings → Automations → Auto fetch activity data to a value equal to or shorter than the Health Connect sync interval.</string>
+    <string name="pref_health_connect_sync_on_event_title">Sync after device sync</string>
+    <string name="pref_health_connect_sync_on_event_summary">Sync to Health Connect after a selected device has finished syncing its activity data.</string>
+    <string name="health_connect_permissions_rationale_title">Privacy Policy and Permissions</string>
+    <string name="health_connect_permissions_rationale_message">Gadgetbridge collects data from your devices and, with your permission, shares it with Health Connect. This data is stored on your device and is not shared with any third parties.</string>
+    <string name="health_connect_sync_notification_title">Health Connect Sync</string>
+    <string name="health_connect_sync_notification_message">Syncing data with Health Connect…</string>
+    <string name="health_connect_unavailable_summary">Health Connect is not available on this system.</string>
+    <string name="health_connect_permission_check_error">Error checking Health Connect permissions.</string>
+    <string name="health_connect_all_denied">All Health Connect permissions for Gadgetbridge\'s data types were denied or revoked.</string>
+    <string name="health_connect_failed_init">Failed to initialize Health Connect client after permission change.</string>
+    <string name="health_connect_fail_clear_sync_history">Permissions updated, but failed to clear sync history for revoked data types. Sync for those types might be inconsistent.</string>
+    <string name="health_connect_all_granted">Health Connect enabled. Data sync will begin for granted data types.</string>
+    <string name="health_connect_additional_granted">New Health Connect permissions granted. Additional data types may now be synced."</string>
+    <string name="health_connect_revoked">Some Health Connect permissions were revoked.</string>
+    <string name="health_connect_permission_changed"> Health Connect permissions changed."</string>
+    <string name="health_connect_revoked_sync_history_reset"> Sync history for revoked data types has been reset.</string>
+    <string name="health_connect_no_change">Health Connect permissions checked, no relevant changes to syncable data types.</string>
+    <string name="health_connect_sync_reset"> Sync history for data types with revoked permissions has been reset.</string>
+    <string name="health_connect_no_devices_selected">No devices selected for Health Connect sync.</string>
+    <string name="health_connect_no_permissions">No Health Connect permissions granted. Cannot sync.</string>
+    <string name="health_connect_finished">Finished Health Connect Data Sync for all selected devices.</string>
+    <string name="health_connect_exception">Health Connect Data Sync: "</string>
+    <string name="health_connect_fail_after_change">Failed to initialize Health Connect client after permission change.</string>
+    <string name="health_connect_permission_history_fail">Permissions updated, but failed to clear sync history for revoked data types. Sync for those types might be inconsistent.</string>
+    <string name="health_connect_first_enabled">Health Connect newly enabled. Data sync will begin for granted data types.</string>
 </resources>

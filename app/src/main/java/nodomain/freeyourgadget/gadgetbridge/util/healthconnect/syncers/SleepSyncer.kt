@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
 
+private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
 internal suspend fun syncSleep(
     offset: ZoneOffset,
     deviceSamples: List<ActivitySample>,
@@ -63,7 +64,7 @@ internal suspend fun syncSleep(
         sleepSessions.add(currentSession)
     }
 
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${sleepSessions.size} potential sleep sessions")
+    LOG.info("Found ${sleepSessions.size} potential sleep sessions")
 
     for (sessionSamples in sleepSessions) {
         if (sessionSamples.size < 2) continue
@@ -72,7 +73,7 @@ internal suspend fun syncSleep(
         val sessionEnd = Instant.ofEpochSecond(sessionSamples.last().timestamp.toLong())
 
         if (sessionStart.isBefore(sliceEnd) && sessionEnd.isAfter(sliceStart)) {
-            LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Syncing sleep session from $sessionStart to $sessionEnd")
+            LOG.info("Syncing sleep session from $sessionStart to $sessionEnd")
 
             val stages = mutableListOf<SleepSessionRecord.Stage>()
             if (sessionSamples.size > 1) {
@@ -93,7 +94,7 @@ internal suspend fun syncSleep(
             }
 
             if (stages.isEmpty()) {
-                LoggerFactory.getLogger(HealthConnectUtils::class.java).warn("No sleep stages found for session")
+                LOG.warn("No sleep stages found for session")
                 continue
             }
 
@@ -113,10 +114,10 @@ internal suspend fun syncSleep(
                 )
                 HealthConnectUtils.insertRecords(listOf(sessionRecord), healthConnectClient)
             } catch (e: IllegalArgumentException) {
-                LoggerFactory.getLogger(HealthConnectUtils::class.java).error("Could not create SleepSessionRecord for session", e)
+                LOG.error("Could not create SleepSessionRecord for session", e)
             }
         } else {
-            LoggerFactory.getLogger(HealthConnectUtils::class.java).debug("Skipping sleep session outside of slice")
+            LOG.debug("Skipping sleep session outside of slice")
         }
     }
 }

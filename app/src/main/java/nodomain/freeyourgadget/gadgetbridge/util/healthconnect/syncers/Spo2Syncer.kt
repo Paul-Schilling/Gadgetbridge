@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
 
+private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
 internal suspend fun syncSpo2(
     offset: ZoneOffset,
     db: DBHandler,
@@ -39,7 +40,7 @@ internal suspend fun syncSpo2(
 ) {
     val provider = gbDevice.deviceCoordinator.getSpo2SampleProvider(gbDevice, db.daoSession) ?: return
     val samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${samples.size} spo2 samples")
+    LOG.info("Found ${samples.size} spo2 samples")
     val records = mutableListOf<Record>()
     for (sample in samples) {
         val timestamp = Instant.ofEpochMilli(sample.timestamp)

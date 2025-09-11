@@ -28,6 +28,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
+private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java);
 internal suspend fun syncStepsAndHeartRate(
     offset: ZoneOffset,
     deviceSamples: List<ActivitySample>,
@@ -36,10 +37,10 @@ internal suspend fun syncStepsAndHeartRate(
     sliceStart: Instant
 ) {
     val cleanedStepSamples = deviceSamples.filter { it.steps > 0 }
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Processing ${cleanedStepSamples.size} samples for steps")
+    LOG.info("Processing ${cleanedStepSamples.size} samples for steps")
     if (cleanedStepSamples.isNotEmpty()) {
-        LoggerFactory.getLogger(HealthConnectUtils::class.java).debug("First step sample: ${cleanedStepSamples.first()}")
-        LoggerFactory.getLogger(HealthConnectUtils::class.java).debug("Last step sample: ${cleanedStepSamples.last()}")
+        LOG.debug("First step sample: {}", cleanedStepSamples.first())
+        LOG.debug("Last step sample: {}", cleanedStepSamples.last())
     }
 
     val stepsRecordList = mutableListOf<Record>()
@@ -57,16 +58,16 @@ internal suspend fun syncStepsAndHeartRate(
     }
 
     val cleanedHeartrateSamples = deviceSamples.filter { it.heartRate > 0 && it.heartRate < 255 }
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Processing ${cleanedHeartrateSamples.size} samples for heart rate")
+    LOG.info("Processing ${cleanedHeartrateSamples.size} samples for heart rate")
     if (cleanedHeartrateSamples.isNotEmpty()) {
-        LoggerFactory.getLogger(HealthConnectUtils::class.java).debug("First heart rate sample: ${cleanedHeartrateSamples.first()}")
-        LoggerFactory.getLogger(HealthConnectUtils::class.java).debug("Last heart rate sample: ${cleanedHeartrateSamples.last()}")
+        LOG.debug("First heart rate sample: {}", cleanedHeartrateSamples.first())
+        LOG.debug("Last heart rate sample: {}", cleanedHeartrateSamples.last())
     }
 
     if (cleanedHeartrateSamples.isEmpty()) return
 
     val heartRateRecordList = mutableListOf<Record>()
-    var currentSamples = mutableListOf<HeartRateRecord.Sample>()
+    val currentSamples = mutableListOf<HeartRateRecord.Sample>()
     var previousSample: ActivitySample? = null
 
     for (currentSample in cleanedHeartrateSamples) {
