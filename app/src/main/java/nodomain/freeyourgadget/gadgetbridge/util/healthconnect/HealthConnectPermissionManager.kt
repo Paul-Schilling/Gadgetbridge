@@ -24,6 +24,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncStateDao
+import nodomain.freeyourgadget.gadgetbridge.withDbLock
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import org.slf4j.LoggerFactory
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -160,7 +161,7 @@ object HealthConnectPermissionManager {
         if (revokedPermissions.isNotEmpty()) {
             LOG.info("Health Connect permissions revoked for: $revokedPermissions")
             try {
-                GBApplication.acquireDB().use { db ->
+                withDbLock { db ->
                     val distinctDataTypesToReset = revokedPermissions.mapNotNull { getDataTypeForPermission(it) }.toSet()
                     if (distinctDataTypesToReset.isNotEmpty()) {
                         LOG.info("Resetting Health Connect sync history for revoked data types: $distinctDataTypesToReset")

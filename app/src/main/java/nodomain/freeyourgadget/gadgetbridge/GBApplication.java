@@ -69,8 +69,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 import ch.qos.logback.core.spi.LifeCycle;
 import nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2;
@@ -136,7 +136,7 @@ public class GBApplication extends Application {
     private static volatile ShutdownHook SHUTDOWN_HOOK;
 
     private static GBApplication context;
-    private static final Semaphore dbSemaphore = new Semaphore(1);
+    private static final ReentrantLock dbLock = new ReentrantLock(true); // Fair lock
     private static DeviceService deviceService;
     private static SharedPreferences sharedPrefs;
     private static final String PREFS_VERSION = "shared_preferences_version";
@@ -492,16 +492,26 @@ public class GBApplication extends Application {
      * @see #releaseDB()
      */
     public static DBHandler acquireDB() throws GBException {
+        if (lockHandler == null) {
+            Log.e(TAG, "LockHandler (DBHandler) not initialized before acquireDB call!");
+            throw new GBException("Database LockHandler not initialized.");
+        }
+
         try {
-            if (dbSemaphore.tryAcquire(30, TimeUnit.SECONDS)) {
+            Log.d(TAG, "Thread " + Thread.currentThread().getName() + " attempting to acquire DB lock...");
+            if (dbLock.tryLock(30, TimeUnit.SECONDS)) {
+                Log.d(TAG, "Thread " + Thread.currentThread().getName() + " acquired DB lock (Hold count: " + dbLock.getHoldCount() + ").");
                 return lockHandler;
             }
-            Log.i(TAG, "Timeout while waiting for DB lock");
+            Log.w(TAG, "Timeout while waiting for DB lock for thread " + Thread.currentThread().getName());
+            throw new GBException("Unable to access the database: Timeout waiting for DB lock.");
         } catch (InterruptedException ex) {
-            Log.i(TAG, "Interrupted while waiting for DB lock");
+            Log.e(TAG, "Interrupted while waiting for DB lock for thread " + Thread.currentThread().getName(), ex);
+            Thread.currentThread().interrupt(); // Preserve interrupt status
+            throw new GBException("Interrupted while trying to acquire DB lock.", ex);
         }
-        throw new GBException("Unable to access the database.");
     }
+
 
     /**
      * Releases the database lock.
@@ -510,7 +520,20 @@ public class GBApplication extends Application {
      * @see #acquireDB()
      */
     public static void releaseDB() {
-        dbSemaphore.release();
+        if (dbLock.isHeldByCurrentThread()) {
+            try {
+                dbLock.unlock();
+                Log.d(TAG, "Thread " + Thread.currentThread().getName() + " released DB lock (Hold count: " + dbLock.getHoldCount() + ").");
+            } catch (IllegalMonitorStateException e) {
+                // This generally shouldn't happen if isHeldByCurrentThread is true
+                // and the lock is used correctly.
+                Log.e(TAG, "Error releasing DB lock: " + e.getMessage(), e);
+                throw e;
+            }
+            // } else {
+            // Optional: Log if a thread not holding the lock tries to release.
+            // Log.e(TAG, "Thread " + Thread.currentThread().getName() + " called releaseDB but did not hold the lock.");
+        }
     }
 
     public static boolean isRunningMarshmallowOrLater() {
