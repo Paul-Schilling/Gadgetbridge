@@ -38,9 +38,9 @@ import nodomain.freeyourgadget.gadgetbridge.devices.AbstractSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncStateDao
+import nodomain.freeyourgadget.gadgetbridge.withDbLock
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
-import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager.PREF_KEY_LAST_GRANTED_HC_PERMISSIONS
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers.*
@@ -198,7 +198,7 @@ class HealthConnectUtils {
                 }
 
                 val (currentDataTypeStartTs, currentDataTypeEndTs) = try {
-                    GBApplication.acquireDB().use { db ->
+                    withDbLock { db ->
                         val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
                         val syncStateDao = db.daoSession.healthConnectSyncStateDao
                         val syncState = if (forceFullResync) {
@@ -217,12 +217,12 @@ class HealthConnectUtils {
                         } else {
                             getFirstSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: run {
                                 LOG.info("No starting point for sync (getFirstSampleTimestamp is null) for {} on device {}. Skipping.", dataType.name, gbDevice.name)
-                                return@use null 
+                                return
                             }
                         }
                         val endTs = getLastSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: run {
                             LOG.info("No ending point for sync (getLastSampleTimestamp is null) for {} on device {}. Skipping.", dataType.name, gbDevice.name)
-                            return@use null 
+                            return
                         }
                         startTs to endTs
                     }
@@ -274,7 +274,7 @@ class HealthConnectUtils {
                         queryStartTs,
                         currentSliceEndTs
                     )
-                    GBApplication.acquireDB().use { db ->
+                    withDbLock { db ->
                         when (dataType) {
                             HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY -> {
                                 val overlappedSamples = getActivitySamples(
@@ -307,7 +307,7 @@ class HealthConnectUtils {
                     currentSliceStartTs = currentSliceEndTs
                 }
                 try {
-                    GBApplication.acquireDB().use { db ->
+                    withDbLock { db ->
                         val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
                         val syncStateDao = db.daoSession.healthConnectSyncStateDao
                         val syncState = nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncState(
