@@ -1161,6 +1161,10 @@ public class NotificationListener extends NotificationListenerService {
         if (isFitnessApp(sbn)) {
             return true;
         }
+        if (sbn.getPackageName().equals("com.thetransitapp.droid")) {
+            // #5359
+            return true;
+        }
         if (type == NotificationType.COL_REMINDER) {
             return true;
         }
