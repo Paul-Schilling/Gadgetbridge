@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
 
+private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
 internal suspend fun syncHrv(
     offset: ZoneOffset,
     db: DBHandler,
@@ -46,7 +47,7 @@ internal suspend fun syncHrv(
 
     val summarySamples = summaryProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
     if (summarySamples.isNotEmpty()) {
-        LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${summarySamples.size} hrv summary samples")
+        LOG.info("Found ${summarySamples.size} hrv summary samples")
         for (sample in summarySamples) {
             if (sample.lastNightAverage > 0) {
                 val timestamp = Instant.ofEpochMilli(sample.timestamp)
@@ -67,7 +68,7 @@ internal suspend fun syncHrv(
         if (valueProvider != null) {
             val valueSamples = valueProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
             if (valueSamples.isNotEmpty()) {
-                LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${valueSamples.size} hrv value samples")
+                LOG.info("Found ${valueSamples.size} hrv value samples")
                 val averageHrv = valueSamples.map { it.value }.average()
                 if (averageHrv > 0) {
                     val firstSampleTime = Instant.ofEpochMilli(valueSamples.first().timestamp)

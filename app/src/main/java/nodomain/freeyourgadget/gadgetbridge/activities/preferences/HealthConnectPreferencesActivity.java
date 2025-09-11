@@ -13,16 +13,17 @@
     GNU Affero General Public License for more details.
 
     You should have received a copy of the GNU Affero General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
-*/
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.activities.preferences;
 
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
 import androidx.health.connect.client.HealthConnectClient;
+import androidx.health.connect.client.PermissionController;
 import androidx.lifecycle.LifecycleKt;
 import androidx.preference.EditTextPreference;
 import androidx.preference.MultiSelectListPreference;
@@ -51,9 +52,13 @@ import nodomain.freeyourgadget.gadgetbridge.activities.AbstractPreferenceFragmen
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractSettingsActivityV2;
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider;
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager;
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker;
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils;
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.PermissionsResultOutcome;
 
 public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2 {
     @Override
@@ -67,16 +72,151 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
         private static final String HEALTH_CONNECT_SYNC_WORKER_TAG = "HealthConnectSyncWorker";
         private static final int MIN_SYNC_INTERVAL_MINUTES = 15;
 
+        private HealthConnectUtils healthConnectUtils;
+        private ActivityResultLauncher<Set<String>> requestPermissionLauncher;
 
-        private final HealthConnectUtils healthConnectUtils = new HealthConnectUtils(this);
+        private SwitchPreferenceCompat healthConnectEnabledPref;
+        private Preference healthConnectManualSync;
+        private Preference healthConnectSyncStatus;
+        private Preference healthConnectDisableNotice;
+        private EditTextPreference healthConnectSyncIntervalPref;
+        private SwitchPreferenceCompat syncOnEventPref;
+
 
         @Override
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.health_connect_preferences, rootKey);
 
-            setupHealthConnectSwitch();
+            healthConnectUtils = new HealthConnectUtils();
 
-            final EditTextPreference healthConnectSyncIntervalPref = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_INTERVAL);
+            healthConnectEnabledPref = findPreference(GBPrefs.HEALTH_CONNECT_ENABLED);
+            healthConnectManualSync = findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SYNC);
+            healthConnectSyncStatus = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_STATUS);
+            healthConnectDisableNotice = findPreference(GBPrefs.HEALTH_CONNECT_DISABLE_NOTICE);
+            healthConnectSyncIntervalPref = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_INTERVAL);
+            syncOnEventPref = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT);
+
+            requestPermissionLauncher = registerForActivityResult(
+                    PermissionController.createRequestPermissionResultContract(),
+                    grantedPermissions -> {
+                        PermissionsResultOutcome outcome = HealthConnectPermissionManager.INSTANCE.handlePermissionsResult(requireContext(), grantedPermissions);
+
+                        if (outcome.getMessage() != null && getContext() != null) {
+                            GB.toast(getContext(), outcome.getMessage(), Toast.LENGTH_LONG, outcome.getMessageType());
+                        }
+
+                        updateHealthConnectUIState(outcome.getSuccess());
+                        // Persist the choice
+                        GBApplication.getPrefs().getPreferences().edit().putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, outcome.getSuccess()).apply();
+
+
+                        if (outcome.getStartSync() && outcome.getHealthConnectClient() != null) {
+                            healthConnectUtils.healthConnectDataSync(requireContext(), outcome.getHealthConnectClient(), (summary, inProgress) -> {
+                                if (healthConnectSyncStatus != null) {
+                                    healthConnectSyncStatus.setSummary(summary);
+                                }
+                                if (healthConnectManualSync != null) {
+                                    healthConnectManualSync.setEnabled(!inProgress);
+                                }
+                            }, null, false); // false for forceFullResync initially
+                            scheduleHealthConnectSyncWorker();
+                        } else if (!outcome.getSuccess()) {
+                            WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
+                        }
+                    });
+
+            setupHealthConnectSwitch();
+            setupIntervalAndEventSyncPreferences();
+            setupManualSettingsLink();
+            setupManualSyncButton();
+            setupDeviceMultiSelectList();
+
+            // Set initial UI state based on current permissions
+            checkInitialPermissionsAndUpdateUI();
+        }
+
+        private void updateHealthConnectUIState(boolean enabled) {
+            if (healthConnectEnabledPref != null) {
+                healthConnectEnabledPref.setChecked(enabled);
+                healthConnectEnabledPref.setEnabled(true); // Ensure switch is always modifiable unless HC unavailable
+            }
+            if (healthConnectManualSync != null) healthConnectManualSync.setVisible(enabled);
+            if (healthConnectSyncStatus != null) healthConnectSyncStatus.setVisible(enabled);
+            if (healthConnectDisableNotice != null) healthConnectDisableNotice.setVisible(enabled);
+
+            // Sync interval and event sync should only be configurable if HC is enabled
+            if (healthConnectSyncIntervalPref != null) healthConnectSyncIntervalPref.setEnabled(enabled && (syncOnEventPref != null && !syncOnEventPref.isChecked()));
+            if (syncOnEventPref != null) syncOnEventPref.setEnabled(enabled);
+        }
+
+        private void checkInitialPermissionsAndUpdateUI() {
+            if (healthConnectEnabledPref == null) return;
+
+            HealthConnectClient client = HealthConnectClientProvider.INSTANCE.healthConnectInit(getContext());
+            if (client == null) {
+                healthConnectEnabledPref.setEnabled(false);
+                healthConnectEnabledPref.setSummary(R.string.health_connect_unavailable_summary);
+                // Make sure other HC related prefs are hidden if HC is not available at all
+                updateHealthConnectUIState(false);
+                return;
+            }
+            healthConnectEnabledPref.setSummary(""); // Clear unavailable summary if client is fine
+
+            BuildersKt.launch(LifecycleKt.getCoroutineScope(getLifecycle()), Dispatchers.getMain(), CoroutineStart.DEFAULT, (scope, continuation) -> {
+                try {
+                    @SuppressWarnings("unchecked")
+                    Set<String> grantedPermissions = (Set<String>) client.getPermissionController().getGrantedPermissions((Continuation<? super Set<String>>) continuation);
+                    boolean hasPermissions = grantedPermissions != null && grantedPermissions.containsAll(HealthConnectPermissionManager.INSTANCE.getRequiredHealthConnectPermissions());
+                    
+                    // Update persisted state if it's out of sync with actual permissions
+                    if (GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false) != hasPermissions) {
+                         GBApplication.getPrefs().getPreferences().edit().putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, hasPermissions).apply();
+                    }
+                    
+                    updateHealthConnectUIState(hasPermissions);
+                    if (hasPermissions) {
+                        scheduleHealthConnectSyncWorker();
+                    } else {
+                        WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
+                    }
+
+                } catch (Exception e) {
+                    LOG.error("Error checking initial Health Connect permissions", e);
+                    if (healthConnectEnabledPref != null) {
+                        healthConnectEnabledPref.setEnabled(false); // Disable if error
+                        healthConnectEnabledPref.setSummary(R.string.health_connect_permission_check_error);
+                    }
+                    updateHealthConnectUIState(false); // Hide related prefs on error
+                }
+                return Unit.INSTANCE;
+            });
+        }
+
+
+        private void setupHealthConnectSwitch() {
+            if (healthConnectEnabledPref == null) {
+                return;
+            }
+
+            healthConnectEnabledPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean enabling = (boolean) newValue;
+                if (enabling) {
+                    // Launch permission request, UI update will be handled in launcher callback
+                    if (healthConnectUtils != null) {
+                        requestPermissionLauncher.launch(HealthConnectPermissionManager.INSTANCE.getRequiredHealthConnectPermissions());
+                    }
+                    return false; // Defer preference state change until permission result
+                } else {
+                    // User is disabling Health Connect
+                    GBApplication.getPrefs().getPreferences().edit().putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false).apply();
+                    updateHealthConnectUIState(false);
+                    WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
+                    return true; // Allow preference state to change
+                }
+            });
+        }
+
+        private void setupIntervalAndEventSyncPreferences() {
             if (healthConnectSyncIntervalPref != null) {
                 healthConnectSyncIntervalPref.setOnPreferenceChangeListener((preference, newValue) -> {
                     String newIntervalStr = (String) newValue;
@@ -96,31 +236,28 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                     }
                     return true;
                 });
-                // Set initial summary
                 try {
                     int currentInterval = Integer.parseInt(healthConnectSyncIntervalPref.getText());
                     updateSyncIntervalSummary(healthConnectSyncIntervalPref, currentInterval);
-                } catch (NumberFormatException e) {
-                    // ignore
-                }
+                } catch (NumberFormatException e) { /* ignore */ }
             }
 
-            final SwitchPreferenceCompat syncOnEventPref = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT);
             if (syncOnEventPref != null && healthConnectSyncIntervalPref != null) {
                 syncOnEventPref.setOnPreferenceChangeListener((preference, newValue) -> {
                     boolean syncOnEvent = (boolean) newValue;
-                    healthConnectSyncIntervalPref.setEnabled(!syncOnEvent);
+                    healthConnectSyncIntervalPref.setEnabled(!syncOnEvent && healthConnectEnabledPref.isChecked());
                     if (syncOnEvent) {
-                        healthConnectSyncIntervalPref.setText("0");
+                        healthConnectSyncIntervalPref.setText("0"); // Or some indicator that it's not used
                         updateSyncIntervalSummary(healthConnectSyncIntervalPref, 0);
                     }
                     scheduleHealthConnectSyncWorker();
                     return true;
                 });
-                // Initial state
-                healthConnectSyncIntervalPref.setEnabled(!syncOnEventPref.isChecked());
+                healthConnectSyncIntervalPref.setEnabled(!syncOnEventPref.isChecked() && healthConnectEnabledPref.isChecked());
             }
+        }
 
+        private void setupManualSettingsLink() {
             final Preference healthConnectManualSettings = findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SETTINGS);
             if (healthConnectManualSettings != null) {
                 healthConnectManualSettings.setOnPreferenceClickListener(preference -> {
@@ -129,32 +266,34 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                     return true;
                 });
             }
+        }
 
-
-
-            final Preference healthConnectManualSync = findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SYNC);
+        private void setupManualSyncButton() {
             if (healthConnectManualSync != null) {
-                final Preference healthConnectSyncStatus = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_STATUS);
                 if (healthConnectSyncStatus != null) {
                     healthConnectSyncStatus.setSummary(GBApplication.getPrefs().getPreferences().getString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, ""));
                 }
                 healthConnectManualSync.setOnPreferenceClickListener(preference -> {
-                    HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(getContext());
-                    if (healthConnectClient == null) {
+                    HealthConnectClient client = HealthConnectClientProvider.INSTANCE.healthConnectInit(getContext());
+                    if (client == null) {
                         LOG.warn("Health Connect Client could not be initialized for manual sync.");
+                        if (getContext() != null) GB.toast(getContext(), "Health Connect not available for manual sync.", Toast.LENGTH_LONG, GB.ERROR);
                         return false;
                     }
-                    healthConnectUtils.healthConnectDataSync(getContext(), healthConnectClient, (summary, inProgress) -> {
+                    healthConnectUtils.healthConnectDataSync(getContext(), client, (summary, inProgress) -> {
                         if (healthConnectSyncStatus != null) {
                             healthConnectSyncStatus.setSummary(summary);
-                            GBApplication.getPrefs().getPreferences().edit().putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, summary).apply();
                         }
+                        // Persist last manual sync status
+                        GBApplication.getPrefs().getPreferences().edit().putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, summary).apply();
                         healthConnectManualSync.setEnabled(!inProgress);
-                    }, null);
+                    }, null, true); // true for forceFullResync for manual action
                     return true;
                 });
             }
+        }
 
+        private void setupDeviceMultiSelectList() {
             final MultiSelectListPreference selectedDevicesPref = findPreference("health_connect_devices_multiselect");
             if (selectedDevicesPref != null) {
                 List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
@@ -162,7 +301,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                 List<String> deviceNames = new ArrayList<>();
                 for (GBDevice dev : devices) {
                     DeviceCoordinator deviceCoordinator = dev.getDeviceCoordinator();
-                    if(!deviceCoordinator.supportsActivityTracking(dev)) {
+                    if (!deviceCoordinator.supportsActivityTracking(dev)) {
                         continue;
                     }
                     deviceMACs.add(dev.getAddress());
@@ -173,86 +312,48 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
             }
         }
 
-        private void setupHealthConnectSwitch() {
-            final Preference healthConnectEnabledPref = findPreference(GBPrefs.HEALTH_CONNECT_ENABLED);
-            if (healthConnectEnabledPref == null) {
-                return;
-            }
-
-            HealthConnectClient healthConnectClient = HealthConnectUtils.healthConnectInit(getContext());
-            if (healthConnectClient == null) {
-                healthConnectEnabledPref.setEnabled(false);
-                LOG.warn("Health Connect Client could not be initialized, disabling Health Connect preferences");
-                return;
-            }
-
-            BuildersKt.launch(LifecycleKt.getCoroutineScope(getLifecycle()), Dispatchers.getMain(), CoroutineStart.DEFAULT, (scope, continuation) -> {
-                try {
-                    @SuppressWarnings("unchecked")
-                    Set<String> grantedPermissions = (Set<String>) healthConnectClient.getPermissionController().getGrantedPermissions((Continuation<? super Set<String>>) continuation);
-
-                    if (grantedPermissions == null) {
-                        LOG.warn("Health Connect Client returned null for granted permissions, disabling Health Connect preferences");
-                        healthConnectEnabledPref.setEnabled(false);
-                        return Unit.INSTANCE;
-                    }
-
-                    healthConnectEnabledPref.setOnPreferenceChangeListener((preference, exportHealthConnectEnabled) -> {
-                        if ((boolean) exportHealthConnectEnabled) {
-                            if (!grantedPermissions.containsAll(healthConnectUtils.getRequiredHealthConnectPermissions())) {
-                                healthConnectUtils.getActivityResultLauncher().launch(healthConnectUtils.getRequiredHealthConnectPermissions());
-                            }
-                            scheduleHealthConnectSyncWorker();
-                        } else {
-                            WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
-                        }
-                        return true;
-                    });
-
-                    if (grantedPermissions.containsAll(healthConnectUtils.getRequiredHealthConnectPermissions())) {
-                        healthConnectEnabledPref.setEnabled(false);
-                    } else {
-                        healthConnectEnabledPref.setEnabled(true);
-                        SharedPreferences.Editor editor = GBApplication.getPrefs().getPreferences().edit();
-                        editor.putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false);
-                        editor.apply();
-                        findPreference(GBPrefs.HEALTH_CONNECT_MANUAL_SYNC).setVisible(false);
-                        findPreference(GBPrefs.HEALTH_CONNECT_SYNC_STATUS).setVisible(false);
-                        findPreference(GBPrefs.HEALTH_CONNECT_DISABLE_NOTICE).setVisible(false);
-                    }
-                } catch (Exception e) {
-                    LOG.error("Error getting Health Connect permissions", e);
-                    healthConnectEnabledPref.setEnabled(false);
-                }
-                return Unit.INSTANCE;
-            });
-        }
-
         private void updateSyncIntervalSummary(EditTextPreference preference, int minutes) {
-            preference.setSummary(getString(R.string.pref_health_connect_sync_interval_summary) + " Currently: " + minutes + " minutes");
+            if (minutes == 0 && syncOnEventPref != null && syncOnEventPref.isChecked()){
+                 preference.setSummary(getString(R.string.pref_health_connect_sync_on_event_summary_short));
+            } else {
+                 preference.setSummary(getString(R.string.pref_health_connect_sync_interval_summary) + " " + minutes + " " + getString(R.string.health_connect_minutes_short));
+            }
         }
 
         private void scheduleHealthConnectSyncWorker() {
             WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
-            EditTextPreference healthConnectSyncIntervalPref = findPreference(GBPrefs.HEALTH_CONNECT_SYNC_INTERVAL);
-            int interval = 180; // 3 hours in minutes
-            if (healthConnectSyncIntervalPref != null) {
+
+            // Only schedule if Health Connect is actually enabled (permissions granted)
+            if (!GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false)) {
+                return;
+            }
+
+            int interval = 180; // Default: 3 hours in minutes
+            boolean syncOnEvent = syncOnEventPref != null && syncOnEventPref.isChecked();
+
+            if (!syncOnEvent && healthConnectSyncIntervalPref != null) {
                 try {
                     interval = Integer.parseInt(healthConnectSyncIntervalPref.getText());
                     if (interval > 0 && interval < MIN_SYNC_INTERVAL_MINUTES) {
                         interval = MIN_SYNC_INTERVAL_MINUTES;
                     }
-                } catch (NumberFormatException e) {
-                    // Use default
-                }
+                } catch (NumberFormatException e) { /* Use default */ }
+            } else if (syncOnEvent) {
+                // If sync on event is enabled, periodic worker is not needed based on interval.
+                 LOG.info("Sync on event is enabled, periodic sync worker not scheduled based on interval.");
+                return;
             }
 
-            if (interval > 0) {
+
+            if (interval > 0) { // Ensure interval is positive to schedule
                 PeriodicWorkRequest syncRequest =
                         new PeriodicWorkRequest.Builder(HealthConnectSyncWorker.class, interval, TimeUnit.MINUTES)
                                 .addTag(HEALTH_CONNECT_SYNC_WORKER_TAG)
                                 .build();
                 WorkManager.getInstance(requireContext()).enqueue(syncRequest);
+                LOG.info("Scheduled HealthConnectSyncWorker for every {} minutes", interval);
+            } else {
+                LOG.info("HealthConnectSyncWorker not scheduled as interval is <= 0 or sync on event is primary.");
             }
         }
     }
