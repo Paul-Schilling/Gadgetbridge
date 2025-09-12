@@ -67,7 +67,7 @@ public class NewDataReceiver {
             GBPrefs prefs = GBApplication.getPrefs();
             if (ACTION_NEW_DATA.equals(intent.getAction()) && prefs.getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false) &&
                     prefs.getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT, false)) {
-                HealthConnectClient healthConnectClient = HealthConnectClientProvider.INSTANCE.healthConnectInit(context);
+                HealthConnectClient healthConnectClient = HealthConnectClientProvider.healthConnectInit(context);
                 if (healthConnectClient != null) {
                     new HealthConnectUtils().healthConnectDataSync(context, healthConnectClient, null, null);
                 }

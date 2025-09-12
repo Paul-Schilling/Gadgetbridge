@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.permission.HealthPermission // Added import
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.metadata.Metadata
@@ -27,7 +28,8 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
 
-private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
+private val LOG = LoggerFactory.getLogger("HrvSyncer") // Changed logger
+
 internal suspend fun syncHrv(
     offset: ZoneOffset,
     db: DBHandler,
@@ -35,48 +37,33 @@ internal suspend fun syncHrv(
     healthConnectClient: HealthConnectClient,
     metadata: Metadata,
     sliceStart: Instant,
-    sliceEnd: Instant
+    sliceEnd: Instant,
+    grantedPermissions: Set<String> // Added parameter
 ) {
+    if (HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class) !in grantedPermissions) {
+        LOG.info("Skipping HRV sync; HeartRateVariabilityRmssdRecord permission not granted.")
+        return
+    }
+
     val coordinator = gbDevice.deviceCoordinator
     val summaryProvider = coordinator.getHrvSummarySampleProvider(gbDevice, db.daoSession)
     val records = mutableListOf<Record>()
 
     if (summaryProvider == null) {
-        return
-    }
-
-    val summarySamples = summaryProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
-    if (summarySamples.isNotEmpty()) {
-        LOG.info("Found ${summarySamples.size} hrv summary samples")
-        for (sample in summarySamples) {
-            if (sample.lastNightAverage > 0) {
-                val timestamp = Instant.ofEpochMilli(sample.timestamp)
-                records.add(
-                    HeartRateVariabilityRmssdRecord(
-                        time = timestamp,
-                        zoneOffset = offset,
-                        heartRateVariabilityMillis = sample.lastNightAverage.toDouble(),
-                        metadata = metadata
-                    )
-                )
-            }
-        }
-    }
-
-    if (records.isEmpty()) {
-        val valueProvider = coordinator.getHrvValueSampleProvider(gbDevice, db.daoSession)
-        if (valueProvider != null) {
-            val valueSamples = valueProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
-            if (valueSamples.isNotEmpty()) {
-                LOG.info("Found ${valueSamples.size} hrv value samples")
-                val averageHrv = valueSamples.map { it.value }.average()
-                if (averageHrv > 0) {
-                    val firstSampleTime = Instant.ofEpochMilli(valueSamples.first().timestamp)
+        // If no summary provider, attempt with value provider directly as fallback for records list population
+        LOG.info("HRV Summary Provider not available, attempting with HRV Value Provider.")
+    } else {
+        val summarySamples = summaryProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
+        if (summarySamples.isNotEmpty()) {
+            LOG.info("Found ${summarySamples.size} hrv summary samples")
+            for (sample in summarySamples) {
+                if (sample.lastNightAverage > 0) {
+                    val timestamp = Instant.ofEpochMilli(sample.timestamp)
                     records.add(
                         HeartRateVariabilityRmssdRecord(
-                            time = firstSampleTime,
+                            time = timestamp,
                             zoneOffset = offset,
-                            heartRateVariabilityMillis = averageHrv,
+                            heartRateVariabilityMillis = sample.lastNightAverage.toDouble(),
                             metadata = metadata
                         )
                     )
@@ -84,5 +71,34 @@ internal suspend fun syncHrv(
             }
         }
     }
-    HealthConnectUtils.insertRecords(records, healthConnectClient)
+
+    // If no records from summary provider, try value provider
+    if (records.isEmpty()) {
+        val valueProvider = coordinator.getHrvValueSampleProvider(gbDevice, db.daoSession)
+        if (valueProvider != null) {
+            val valueSamples = valueProvider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
+            if (valueSamples.isNotEmpty()) {
+                LOG.info("Found ${valueSamples.size} hrv value samples (used as fallback or primary)")
+                val averageHrv = valueSamples.map { it.value }.average()
+                if (averageHrv > 0) {
+                    // Use the timestamp of the first sample in the slice for the aggregated record
+                    val firstSampleTimeInSlice = valueSamples.first().timestamp.let { Instant.ofEpochMilli(it) }
+                    records.add(
+                        HeartRateVariabilityRmssdRecord(
+                            time = firstSampleTimeInSlice, // Using first sample's time as representative for the averaged period
+                            zoneOffset = offset,
+                            heartRateVariabilityMillis = averageHrv,
+                            metadata = metadata
+                        )
+                    )
+                }
+            }
+        } else {
+            LOG.info("No HRV Value Provider available or no value samples found.")
+        }
+    }
+
+    if (records.isNotEmpty()) {
+        HealthConnectUtils.insertRecords(records, healthConnectClient)
+    }
 }
