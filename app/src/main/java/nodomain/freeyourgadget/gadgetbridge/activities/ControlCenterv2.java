@@ -25,9 +25,11 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Bundle;
+// import android.preference.PreferenceManager; // Replaced by GBApplication.getPrefs()
 import android.util.TypedValue;
 import android.view.MenuItem;
 import android.view.MotionEvent;

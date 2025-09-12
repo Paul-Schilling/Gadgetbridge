@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.permission.HealthPermission // Added import
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.metadata.Metadata
@@ -28,7 +29,8 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
 
-private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
+private val LOG = LoggerFactory.getLogger("Spo2Syncer") // Changed logger
+
 internal suspend fun syncSpo2(
     offset: ZoneOffset,
     db: DBHandler,
@@ -36,8 +38,14 @@ internal suspend fun syncSpo2(
     healthConnectClient: HealthConnectClient,
     metadata: Metadata,
     sliceStart: Instant,
-    sliceEnd: Instant
+    sliceEnd: Instant,
+    grantedPermissions: Set<String> // Added parameter
 ) {
+    if (HealthPermission.getWritePermission(OxygenSaturationRecord::class) !in grantedPermissions) {
+        LOG.info("Skipping SpO2 sync; OxygenSaturationRecord permission not granted.")
+        return
+    }
+
     val provider = gbDevice.deviceCoordinator.getSpo2SampleProvider(gbDevice, db.daoSession) ?: return
     val samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
     LOG.info("Found ${samples.size} spo2 samples")
@@ -53,5 +61,7 @@ internal suspend fun syncSpo2(
             )
         )
     }
-    HealthConnectUtils.insertRecords(records, healthConnectClient)
+    if (records.isNotEmpty()) {
+        HealthConnectUtils.insertRecords(records, healthConnectClient)
+    }
 }

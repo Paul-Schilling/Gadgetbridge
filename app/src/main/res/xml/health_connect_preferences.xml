@@ -63,6 +63,11 @@
         android:icon="@drawable/ic_info"
         android:key="health_connect_sync_notice"
         android:summary="@string/pref_health_connect_sync_notice" />
+
+    <Preference
+        android:icon="@drawable/ic_info"
+        android:key="health_connect_perm_change_notice"
+        android:summary="@string/health_connect_perm_change_notice" />
     </PreferenceCategory>
 
     <PreferenceCategory

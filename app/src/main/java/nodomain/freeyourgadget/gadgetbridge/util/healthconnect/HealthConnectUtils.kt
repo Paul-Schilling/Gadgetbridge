@@ -16,13 +16,11 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.edit
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
@@ -38,12 +36,12 @@ import nodomain.freeyourgadget.gadgetbridge.devices.AbstractSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncStateDao
-import nodomain.freeyourgadget.gadgetbridge.withDbLock
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager.PREF_KEY_LAST_GRANTED_HC_PERMISSIONS
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers.*
+import nodomain.freeyourgadget.gadgetbridge.withDbLock
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneId
@@ -53,7 +51,6 @@ import java.util.*
 import java.util.function.BiConsumer
 
 class HealthConnectUtils {
-    // Logger for the instance methods of HealthConnectUtils
     private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
 
     private fun addTimestamp(message: String): String {
@@ -85,11 +82,10 @@ class HealthConnectUtils {
         context: Context,
         healthConnectClient: HealthConnectClient,
         summaryCallback: BiConsumer<String, Boolean>?,
-        onFinished: Runnable?,
-        forceFullResync: Boolean = false
+        onFinished: Runnable?
     ) {
         val mainHandler = Handler(Looper.getMainLooper())
-        updateSyncStatus("Syncing...", true, summaryCallback, mainHandler)
+        updateSyncStatus(context.getString(R.string.health_connect_syncing), true, summaryCallback, mainHandler)
 
         GlobalScope.launch(Dispatchers.IO) {
             try {
@@ -119,8 +115,7 @@ class HealthConnectUtils {
                         healthConnectClient,
                         summaryCallback,
                         mainHandler,
-                        forceFullResync,
-                        grantedPermissions 
+                        grantedPermissions
                     )
                     updateSyncStatus(
                         context.getString(R.string.health_connect_finished),
@@ -129,10 +124,10 @@ class HealthConnectUtils {
                         mainHandler
                     )
                 }
-            } catch (e: Exception) {
-                LOG.error("Error during healthConnectDataSyncImp for Health Connect", e)
+            } catch (t: Throwable) {
+                LOG.error("Critical error during healthConnectDataSync for Health Connect", t)
                 updateSyncStatus(
-                    context.getString(R.string.health_connect_exception) + e.localizedMessage,
+                    context.getString(R.string.health_connect_exception) + t.localizedMessage,
                     false,
                     summaryCallback,
                     mainHandler
@@ -149,13 +144,12 @@ class HealthConnectUtils {
         healthConnectClient: HealthConnectClient,
         summaryCallback: BiConsumer<String, Boolean>?,
         mainHandler: Handler,
-        forceFullResync: Boolean,
-        grantedPermissions: Set<String> 
+        grantedPermissions: Set<String>
     ) {
         val offset = ZonedDateTime.now(TimeZone.getDefault().toZoneId()).offset
         val manager = GBApplication.app().deviceManager
-        val syncIntervalInSeconds: Long = 24 * 60 * 60 
-        val lookBackInSeconds: Long = 24 * 60 * 60 
+        val syncIntervalInSeconds: Long = 24 * 60 * 60
+        val lookBackInSeconds: Long = 24 * 60 * 60
 
         for (targetAddress in selectedDevices) {
             val gbDevice = manager.getDeviceByAddress(targetAddress)
@@ -165,9 +159,6 @@ class HealthConnectUtils {
             }
 
             val deviceCoordinator = gbDevice.deviceCoordinator
-            if (!deviceCoordinator.supportsActivityTracking(gbDevice) && HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY in HealthConnectPermissionManager.HealthConnectDataType.entries) {
-                 LOG.warn("Device {} doesn\'t provide activity data, some types might be skipped.", gbDevice.aliasOrName)
-            }
 
             val device = Device(
                 type = when (deviceCoordinator.deviceKind) {
@@ -184,45 +175,42 @@ class HealthConnectUtils {
                 model = gbDevice.model
             )
 
-            for (dataType in HealthConnectPermissionManager.HealthConnectDataType.entries) {
+            dataTypeLoop@ for (dataType in HealthConnectPermissionManager.HealthConnectDataType.entries) {
                 val permsNeededForThisDataType = HealthConnectPermissionManager.getRequiredPermissionsForDataType(dataType)
-                if (!grantedPermissions.containsAll(permsNeededForThisDataType)) {
+
+                if (permsNeededForThisDataType.none { it in grantedPermissions }) {
                     LOG.info(
-                        "Skipping sync for HealthConnectDataType '{}' on device {}: Not all required Health Connect permissions are granted. Needed: {}, Have: {}",
+                        "Skipping sync for HealthConnectDataType '{}' on device {}: None of the required Health Connect permissions are granted. Needed: {}, Have: {}",
                         dataType.name,
                         gbDevice.name,
                         permsNeededForThisDataType,
-                        grantedPermissions.intersect(permsNeededForThisDataType) 
+                        grantedPermissions.intersect(permsNeededForThisDataType) // Log intersection for debugging
                     )
-                    continue 
+                    continue@dataTypeLoop
                 }
 
-                val (currentDataTypeStartTs, currentDataTypeEndTs) = try {
+                val tsPairResult: Pair<Instant, Instant>? = try {
                     withDbLock { db ->
                         val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
                         val syncStateDao = db.daoSession.healthConnectSyncStateDao
-                        val syncState = if (forceFullResync) {
-                            null
-                        } else {
-                            syncStateDao.queryBuilder()
-                                .where(
-                                    HealthConnectSyncStateDao.Properties.DeviceId.eq(deviceFromDb.id),
-                                    HealthConnectSyncStateDao.Properties.DataType.eq(dataType.name)
-                                )
-                                .unique()
-                        }
+                        val syncState = syncStateDao.queryBuilder()
+                            .where(
+                                HealthConnectSyncStateDao.Properties.DeviceId.eq(deviceFromDb.id),
+                                HealthConnectSyncStateDao.Properties.DataType.eq(dataType.name)
+                            )
+                            .unique()
 
                         val startTs = if (syncState != null) {
                             Instant.ofEpochSecond(syncState.lastSyncTimestamp)
                         } else {
                             getFirstSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: run {
-                                LOG.info("No starting point for sync (getFirstSampleTimestamp is null) for {} on device {}. Skipping.", dataType.name, gbDevice.name)
-                                return
+                                LOG.info("No starting point for sync for {} on device {}. Skipping.", dataType.name, gbDevice.name)
+                                return@withDbLock null
                             }
                         }
                         val endTs = getLastSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: run {
-                            LOG.info("No ending point for sync (getLastSampleTimestamp is null) for {} on device {}. Skipping.", dataType.name, gbDevice.name)
-                            return
+                            LOG.info("No ending point for sync for {} on device {}. Skipping.", dataType.name, gbDevice.name)
+                            return@withDbLock null
                         }
                         startTs to endTs
                     }
@@ -233,28 +221,34 @@ class HealthConnectUtils {
                         dataType,
                         e
                     )
-                    continue 
-                } ?: continue 
+                    null
+                }
+
+                val tsPair = tsPairResult ?: run {
+                    LOG.info("Data sync range (start/end) not determined for {} on device {}. Skipping.", dataType.name, gbDevice.name)
+                    continue@dataTypeLoop
+                }
+                val (currentDataTypeStartTs, currentDataTypeEndTs) = tsPair
 
                 if (currentDataTypeEndTs.isBefore(currentDataTypeStartTs) || currentDataTypeEndTs == currentDataTypeStartTs) {
-                    LOG.info("No new data to sync for device {} and data type {}", gbDevice.name, dataType)
-                    continue
+                    LOG.info("No new data to sync for device {} and data type {}. Start: {}, End: {}", gbDevice.name, dataType.name, currentDataTypeStartTs, currentDataTypeEndTs)
+                    continue@dataTypeLoop
                 }
 
-                val metadata = if (dataType == HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY && permsNeededForThisDataType.contains(HealthPermission.getWritePermission(ExerciseSessionRecord::class))) {
-                    Metadata.activelyRecorded(device)
-                } else {
-                    Metadata.autoRecorded(device)
+                LOG.info("Proceeding to sync for {}. Overall sync range for {}({}): {} to {}", dataType.name, gbDevice.name, dataType.name, currentDataTypeStartTs, currentDataTypeEndTs)
+
+                val metadata = when (dataType) {
+                    HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY -> Metadata.activelyRecorded(device)
+                    else -> Metadata.autoRecorded(device)
                 }
 
-                LOG.info("Overall sync range for {}({}): {} to {}", gbDevice.name, dataType.name, currentDataTypeStartTs, currentDataTypeEndTs)
                 var currentSliceStartTs = currentDataTypeStartTs
                 while (currentSliceStartTs.isBefore(currentDataTypeEndTs)) {
                     var currentSliceEndTs = currentSliceStartTs.plusSeconds(syncIntervalInSeconds)
                     if (currentSliceEndTs.isAfter(currentDataTypeEndTs)) {
                         currentSliceEndTs = currentDataTypeEndTs
                     }
-                    if (!currentSliceEndTs.isAfter(currentSliceStartTs)) { 
+                    if (!currentSliceEndTs.isAfter(currentSliceStartTs)) {
                         LOG.warn("Skipping sync slice for {}({}) as start and end are not distinct: {} to {}", gbDevice.name, dataType.name, currentSliceStartTs, currentSliceEndTs)
                         break
                     }
@@ -284,8 +278,11 @@ class HealthConnectUtils {
                                     currentSliceEndTs.epochSecond.toInt()
                                 )
                                 if (overlappedSamples.isNotEmpty()) {
-                                    syncStepsAndHeartRate(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs)
-                                    syncWorkouts(context, offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                                    // Pass grantedPermissions to these syncers
+                                    syncSteps(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, grantedPermissions)
+                                    syncHeartRate(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, grantedPermissions)
+                                    LOG.info("HC_DEBUG: Attempting to call syncWorkouts.")
+                                    syncWorkouts(context, offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs, grantedPermissions)
                                 }
                             }
                             HealthConnectPermissionManager.HealthConnectDataType.SLEEP -> {
@@ -295,13 +292,15 @@ class HealthConnectUtils {
                                     queryStartTs.epochSecond.toInt(),
                                     currentSliceEndTs.epochSecond.toInt()
                                 )
-                                syncSleep(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                                // Pass grantedPermissions to this syncer
+                                syncSleep(offset, overlappedSamples, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs, grantedPermissions)
                             }
-                            HealthConnectPermissionManager.HealthConnectDataType.VO2MAX -> syncVo2Max(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
-                            HealthConnectPermissionManager.HealthConnectDataType.HRV -> syncHrv(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
-                            HealthConnectPermissionManager.HealthConnectDataType.WEIGHT -> syncWeight(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
-                            HealthConnectPermissionManager.HealthConnectDataType.SPO2 -> syncSpo2(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
-                            HealthConnectPermissionManager.HealthConnectDataType.TEMPERATURE -> syncTemperature(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs)
+                            // Pass grantedPermissions to these syncers
+                            HealthConnectPermissionManager.HealthConnectDataType.VO2MAX -> syncVo2Max(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs, grantedPermissions)
+                            HealthConnectPermissionManager.HealthConnectDataType.HRV -> syncHrv(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs, grantedPermissions)
+                            HealthConnectPermissionManager.HealthConnectDataType.WEIGHT -> syncWeight(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs, grantedPermissions)
+                            HealthConnectPermissionManager.HealthConnectDataType.SPO2 -> syncSpo2(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs, grantedPermissions)
+                            HealthConnectPermissionManager.HealthConnectDataType.TEMPERATURE -> syncTemperature(offset, db, gbDevice, healthConnectClient, metadata, currentSliceStartTs, currentSliceEndTs, grantedPermissions)
                         }
                     }
                     currentSliceStartTs = currentSliceEndTs
@@ -326,31 +325,35 @@ class HealthConnectUtils {
     }
 
     companion object {
+        private val CompanionLogger = LoggerFactory.getLogger(HealthConnectUtils::class.java)
         private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss")
         internal const val CHUNK_SIZE = 200
 
         internal fun getActivitySamples(db: DBHandler, device: GBDevice, tsFrom: Int, tsTo: Int): List<ActivitySample> {
             val provider = device.deviceCoordinator.getSampleProvider(device, db.daoSession)
+            if (provider == null) { 
+                CompanionLogger.error("getSampleProvider for ACTIVITY/SLEEP returned null for device {}", device.name)
+            }
             return provider.getAllActivitySamples(tsFrom, tsTo)
         }
 
         private fun getFirstSampleTimestamp(
             deviceCoordinator: DeviceCoordinator,
             device: GBDevice,
-            db: DBHandler, 
+            db: DBHandler,
             dataType: HealthConnectPermissionManager.HealthConnectDataType
         ): Instant? {
             if (dataType == HealthConnectPermissionManager.HealthConnectDataType.HRV) {
                 val summaryProvider = deviceCoordinator.getHrvSummarySampleProvider(device, db.daoSession)
                 val valueProvider = deviceCoordinator.getHrvValueSampleProvider(device, db.daoSession)
 
-                val summaryTsMilli = summaryProvider?.firstSample?.timestamp?.takeIf { it > 0 }
-                val valueTsMilli = valueProvider?.firstSample?.timestamp?.takeIf { it > 0 }
+                val summaryTsMilliFiltered = summaryProvider?.firstSample?.timestamp?.takeIf { it > 0 }
+                val valueTsMilliFiltered = valueProvider?.firstSample?.timestamp?.takeIf { it > 0 }
 
                 val earliestMilli = when {
-                    summaryTsMilli != null && valueTsMilli != null -> minOf(summaryTsMilli, valueTsMilli)
-                    summaryTsMilli != null -> summaryTsMilli
-                    else -> valueTsMilli
+                    summaryTsMilliFiltered != null && valueTsMilliFiltered != null -> minOf(summaryTsMilliFiltered, valueTsMilliFiltered)
+                    summaryTsMilliFiltered != null -> summaryTsMilliFiltered
+                    else -> valueTsMilliFiltered
                 }
                 return earliestMilli?.let { Instant.ofEpochMilli(it) }
             }
@@ -361,12 +364,11 @@ class HealthConnectUtils {
                 is TimeSampleProvider<*> -> {
                     provider.firstSample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
                 }
-                is AbstractSampleProvider<*> -> { 
-                    (provider as? AbstractSampleProvider<ActivitySample>)?.firstActivitySample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it.toLong()) }
+                is AbstractSampleProvider<*> -> {
+                    provider.firstActivitySample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it.toLong()) }
                 }
                 else -> {
-                    // Static context: use explicit logger
-                    LoggerFactory.getLogger(HealthConnectUtils::class.java).warn("No suitable provider found or provider type unknown for getFirstSampleTimestamp, dataType: {}, device: {}", dataType, device.name)
+                    CompanionLogger.error("No suitable provider (TimeSampleProvider or AbstractSampleProvider) found or provider is null for getFirstSampleTimestamp, dataType: {}, device: {}", dataType, device.name)
                     null
                 }
             }
@@ -375,20 +377,20 @@ class HealthConnectUtils {
         private fun getLastSampleTimestamp(
             deviceCoordinator: DeviceCoordinator,
             device: GBDevice,
-            db: DBHandler, 
+            db: DBHandler,
             dataType: HealthConnectPermissionManager.HealthConnectDataType
         ): Instant? {
              if (dataType == HealthConnectPermissionManager.HealthConnectDataType.HRV) {
                 val summaryProvider = deviceCoordinator.getHrvSummarySampleProvider(device, db.daoSession)
                 val valueProvider = deviceCoordinator.getHrvValueSampleProvider(device, db.daoSession)
 
-                val summaryTsMilli = summaryProvider?.latestSample?.timestamp?.takeIf { it > 0 }
-                val valueTsMilli = valueProvider?.latestSample?.timestamp?.takeIf { it > 0 }
+                val summaryTsMilliFiltered = summaryProvider?.latestSample?.timestamp?.takeIf { it > 0 }
+                val valueTsMilliFiltered = valueProvider?.latestSample?.timestamp?.takeIf { it > 0 }
 
                 val latestMilli = when {
-                    summaryTsMilli != null && valueTsMilli != null -> maxOf(summaryTsMilli, valueTsMilli)
-                    summaryTsMilli != null -> summaryTsMilli
-                    else -> valueTsMilli
+                    summaryTsMilliFiltered != null && valueTsMilliFiltered != null -> maxOf(summaryTsMilliFiltered, valueTsMilliFiltered)
+                    summaryTsMilliFiltered != null -> summaryTsMilliFiltered
+                    else -> valueTsMilliFiltered
                 }
                 return latestMilli?.let { Instant.ofEpochMilli(it) }
             }
@@ -397,12 +399,11 @@ class HealthConnectUtils {
                 is TimeSampleProvider<*> -> {
                     provider.latestSample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
                 }
-                is AbstractSampleProvider<*> -> { 
-                     (provider as? AbstractSampleProvider<ActivitySample>)?.latestActivitySample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it.toLong()) }
+                is AbstractSampleProvider<*> -> {
+                    provider.latestActivitySample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it.toLong()) }
                 }
                 else -> {
-                    // Static context: use explicit logger
-                    LoggerFactory.getLogger(HealthConnectUtils::class.java).warn("No suitable provider found or provider type unknown for getLastSampleTimestamp, dataType: {}, device: {}", dataType, device.name)
+                    CompanionLogger.error("No suitable provider (TimeSampleProvider or AbstractSampleProvider) found or provider is null for getLastSampleTimestamp, dataType: {}, device: {}", dataType, device.name)
                     null
                 }
             }
@@ -411,7 +412,7 @@ class HealthConnectUtils {
         private fun getProviderForDataType(
             coordinator: DeviceCoordinator,
             device: GBDevice,
-            db: DBHandler, 
+            db: DBHandler,
             dataType: HealthConnectPermissionManager.HealthConnectDataType
         ): Any? { 
             return when (dataType) {
@@ -430,11 +431,9 @@ class HealthConnectUtils {
             }
             try {
                 healthConnectClient.insertRecords(records)
-                // Static context: use explicit logger
-                LoggerFactory.getLogger(HealthConnectUtils::class.java).debug("Successfully inserted {} records into Health Connect.", records.size)
+                CompanionLogger.debug("Successfully inserted {} records into Health Connect.", records.size)
             } catch (e: Exception) {
-                // Static context: use explicit logger
-                LoggerFactory.getLogger(HealthConnectUtils::class.java).error("Error inserting records into Health Connect: ${e.javaClass.simpleName} - ${e.localizedMessage}", e)
+                CompanionLogger.error("Error inserting records into Health Connect: ${e.javaClass.simpleName} - ${e.localizedMessage}", e)
             }
         }
     }

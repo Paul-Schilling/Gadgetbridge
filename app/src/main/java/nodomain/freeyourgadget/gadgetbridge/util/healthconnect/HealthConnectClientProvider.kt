@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory
 object HealthConnectClientProvider {
     private val LOG = LoggerFactory.getLogger(HealthConnectClientProvider::class.java)
 
-
+    @JvmStatic
     fun healthConnectInit(context: Context?): HealthConnectClient? {
         if (context == null) return null
         return when (HealthConnectClient.getSdkStatus(context)) {

@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
@@ -32,6 +33,8 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
 
+private val LOG = LoggerFactory.getLogger("WorkoutSyncer")
+
 @SuppressLint("RestrictedApi")
 internal suspend fun syncWorkouts(
     context: Context,
@@ -39,28 +42,34 @@ internal suspend fun syncWorkouts(
     deviceSamples: List<ActivitySample>,
     healthConnectClient: HealthConnectClient,
     metadata: Metadata,
-    sliceStart: Instant,
-    sliceEnd: Instant
+    sliceStart: Instant, // Represents the start of the current processing window from HealthConnectUtils
+    sliceEnd: Instant,   // Represents the end of the current processing window (less relevant for workout selection now)
+    grantedPermissions: Set<String>
 ) {
+    if (HealthPermission.getWritePermission(ExerciseSessionRecord::class) !in grantedPermissions) {
+        LOG.info("Skipping Workout sync; ExerciseSessionRecord permission not granted.")
+        return
+    }
+
     val stepAnalysis = StepAnalysis()
     val workouts = stepAnalysis.calculateStepSessions(deviceSamples)
-    LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Found ${workouts.size} potential workouts")
+    LOG.info("Found ${workouts.size} potential workouts from samples overlapping with current slice processing window.")
 
     for (workout in workouts) {
-        val workoutStart = workout.startTime.toInstant()
-        val workoutEnd = workout.endTime.toInstant()
-        // Sync sessions that overlap with the current slice
-        if (workoutStart.isBefore(sliceEnd) && workoutEnd.isAfter(sliceStart)) {
-            LoggerFactory.getLogger(HealthConnectUtils::class.java).info("Syncing workout: $workout")
-            val start = workout.startTime.toInstant()
-            val end = workout.endTime.toInstant()
+        val workoutStartInstant = workout.startTime.toInstant()
+        val workoutEndInstant = workout.endTime.toInstant()
 
+        // Sync workouts that start at or after the current slice's start time.
+        // This ensures a workout is processed by the slice in which it begins.
+        if (!workoutStartInstant.isBefore(sliceStart)) {
+            LOG.info("Syncing workout (Type: ${workout.activityKind}, Start: $workoutStartInstant, End: $workoutEndInstant) as it started at or after sliceStart: $sliceStart")
+            
             val records = mutableListOf<Record>()
             records.add(
                 ExerciseSessionRecord(
-                    startTime = start,
+                    startTime = workoutStartInstant, // Use actual workout start
                     startZoneOffset = offset,
-                    endTime = end,
+                    endTime = workoutEndInstant,   // Use actual workout end
                     endZoneOffset = offset,
                     exerciseType = mapActivityKindToExerciseType(workout.activityKind),
                     title = workout.activityKind.getLabel(context),
@@ -69,20 +78,26 @@ internal suspend fun syncWorkouts(
             )
 
             if (workout.distance > 0) {
-                records.add(
-                    DistanceRecord(
-                        startTime = start,
-                        startZoneOffset = offset,
-                        endTime = end,
-                        endZoneOffset = offset,
-                        distance = Length.meters(workout.distance.toDouble()),
-                        metadata = metadata
+                if (HealthPermission.getWritePermission(DistanceRecord::class) in grantedPermissions) {
+                    records.add(
+                        DistanceRecord(
+                            startTime = workoutStartInstant, // Use actual workout start
+                            startZoneOffset = offset,
+                            endTime = workoutEndInstant,   // Use actual workout end
+                            endZoneOffset = offset,
+                            distance = Length.meters(workout.distance.toDouble()),
+                            metadata = metadata
+                        )
                     )
-                )
+                } else {
+                    LOG.info("Skipping DistanceRecord for workout session ${workout.activityKind.getLabel(context)} at $workoutStartInstant; specific permission not granted.")
+                }
             }
-            HealthConnectUtils.insertRecords(records, healthConnectClient)
+            if (records.isNotEmpty()) {
+                HealthConnectUtils.insertRecords(records, healthConnectClient)
+            }
         } else {
-            LoggerFactory.getLogger(HealthConnectUtils::class.java).debug("Skipping workout outside of slice: $workout")
+            LOG.debug("Skipping workout (Type: ${workout.activityKind}, Start: $workoutStartInstant) as it started before current sliceStart: $sliceStart")
         }
     }
 }

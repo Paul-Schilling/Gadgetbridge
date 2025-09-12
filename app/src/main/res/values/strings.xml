@@ -4333,8 +4333,9 @@
     <string name="pref_health_connect_enabled">Enable Health Connect Export</string>
     <string name="pref_health_connect_manual_settings">Manage Health Connect Data</string>
     <string name="pref_health_connect_manual_sync">Trigger a Health Connect Data Sync</string>
-    <string name="pref_health_connect_disable_notice">To disable Health Connect Export, remove all Permissions of Gadgetbridge from the Health Connect App</string>
+    <string name="pref_health_connect_disable_notice">To disable Health Connect Export, remove all permissions of Gadgetbridge from the Health Connect App</string>
     <string name="pref_health_connect_sync_notice">Depending on the amount of data, a Health Connect sync might take several minutes. A popup will appear once it is finished</string>
+    <string name="health_connect_perm_change_notice">If you add or remove just some permissions in health connect, an app restart is recommended.</string>
     <string name="pref_health_connect_device_selection">Select devices</string>
     <string name="pref_health_connect_device_selection_summary">Select which devices to include the data from for sharing with Health Connect</string>
     <string name="pref_health_connect_manual_sync_title">Manual Sync</string>
@@ -4362,7 +4363,6 @@
     <string name="health_connect_revoked">Some Health Connect permissions were revoked.</string>
     <string name="health_connect_permission_changed"> Health Connect permissions changed."</string>
     <string name="health_connect_revoked_sync_history_reset"> Sync history for revoked data types has been reset.</string>
-    <string name="health_connect_no_change">Health Connect permissions checked, no relevant changes to syncable data types.</string>
     <string name="health_connect_sync_reset"> Sync history for data types with revoked permissions has been reset.</string>
     <string name="health_connect_no_devices_selected">No devices selected for Health Connect sync.</string>
     <string name="health_connect_no_permissions">No Health Connect permissions granted. Cannot sync.</string>
@@ -4371,4 +4371,9 @@
     <string name="health_connect_fail_after_change">Failed to initialize Health Connect client after permission change.</string>
     <string name="health_connect_permission_history_fail">Permissions updated, but failed to clear sync history for revoked data types. Sync for those types might be inconsistent.</string>
     <string name="health_connect_first_enabled">Health Connect newly enabled. Data sync will begin for granted data types.</string>
+    <string name="health_connect_syncing">Syncing…</string>
+    <string name="health_connect_perms_changed_title">Health Connect Permissions Changed</string>
+    <string name="health_connect_prompt_full_dao_reset">All Health Connect permissions for Gadgetbridge have been revoked. Did you also remove all Data? If yes, resetting the sync history will allow to re-sync all old data chose you to give permissions again.</string>
+    <string name="health_connect_reset_sync_history">Reset Sync History</string>
+    <string name="health_connect_keep_sync_history">Keep Sync History</string>
 </resources>

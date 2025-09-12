@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.permission.HealthPermission // Added import
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.SleepAnalysis
@@ -27,15 +28,21 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
 
-private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
+private val LOG = LoggerFactory.getLogger("SleepSyncer") // Changed logger to be specific
 internal suspend fun syncSleep(
     offset: ZoneOffset,
     deviceSamples: List<ActivitySample>,
     healthConnectClient: HealthConnectClient,
     metadata: Metadata,
     sliceStart: Instant,
-    sliceEnd: Instant
+    sliceEnd: Instant,
+    grantedPermissions: Set<String> // Added parameter
 ) {
+    if (HealthPermission.getWritePermission(SleepSessionRecord::class) !in grantedPermissions) {
+        LOG.info("Skipping Sleep sync; SleepSessionRecord permission not granted.")
+        return
+    }
+
     if (deviceSamples.isEmpty()) return
 
     val sleepSessions = mutableListOf<List<ActivitySample>>()

@@ -99,7 +99,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
             requestPermissionLauncher = registerForActivityResult(
                     PermissionController.createRequestPermissionResultContract(),
                     grantedPermissions -> {
-                        PermissionsResultOutcome outcome = HealthConnectPermissionManager.INSTANCE.handlePermissionsResult(requireContext(), grantedPermissions);
+                        PermissionsResultOutcome outcome = HealthConnectPermissionManager.handlePermissionsResult(requireContext(), grantedPermissions);
 
                         if (outcome.getMessage() != null && getContext() != null) {
                             GB.toast(getContext(), outcome.getMessage(), Toast.LENGTH_LONG, outcome.getMessageType());
@@ -118,7 +118,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                                 if (healthConnectManualSync != null) {
                                     healthConnectManualSync.setEnabled(!inProgress);
                                 }
-                            }, null, false); // false for forceFullResync initially
+                            }, null);
                             scheduleHealthConnectSyncWorker();
                         } else if (!outcome.getSuccess()) {
                             WorkManager.getInstance(requireContext()).cancelAllWorkByTag(HEALTH_CONNECT_SYNC_WORKER_TAG);
@@ -152,7 +152,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
         private void checkInitialPermissionsAndUpdateUI() {
             if (healthConnectEnabledPref == null) return;
 
-            HealthConnectClient client = HealthConnectClientProvider.INSTANCE.healthConnectInit(getContext());
+            HealthConnectClient client = HealthConnectClientProvider.healthConnectInit(getContext());
             if (client == null) {
                 healthConnectEnabledPref.setEnabled(false);
                 healthConnectEnabledPref.setSummary(R.string.health_connect_unavailable_summary);
@@ -166,7 +166,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                 try {
                     @SuppressWarnings("unchecked")
                     Set<String> grantedPermissions = (Set<String>) client.getPermissionController().getGrantedPermissions((Continuation<? super Set<String>>) continuation);
-                    boolean hasPermissions = grantedPermissions != null && grantedPermissions.containsAll(HealthConnectPermissionManager.INSTANCE.getRequiredHealthConnectPermissions());
+                    boolean hasPermissions = grantedPermissions != null && !grantedPermissions.isEmpty();
                     
                     // Update persisted state if it's out of sync with actual permissions
                     if (GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false) != hasPermissions) {
@@ -203,7 +203,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                 if (enabling) {
                     // Launch permission request, UI update will be handled in launcher callback
                     if (healthConnectUtils != null) {
-                        requestPermissionLauncher.launch(HealthConnectPermissionManager.INSTANCE.getRequiredHealthConnectPermissions());
+                        requestPermissionLauncher.launch(HealthConnectPermissionManager.getRequiredHealthConnectPermissions());
                     }
                     return false; // Defer preference state change until permission result
                 } else {
@@ -274,10 +274,10 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                     healthConnectSyncStatus.setSummary(GBApplication.getPrefs().getPreferences().getString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, ""));
                 }
                 healthConnectManualSync.setOnPreferenceClickListener(preference -> {
-                    HealthConnectClient client = HealthConnectClientProvider.INSTANCE.healthConnectInit(getContext());
+                    HealthConnectClient client = HealthConnectClientProvider.healthConnectInit(getContext());
                     if (client == null) {
                         LOG.warn("Health Connect Client could not be initialized for manual sync.");
-                        if (getContext() != null) GB.toast(getContext(), "Health Connect not available for manual sync.", Toast.LENGTH_LONG, GB.ERROR);
+                        if (getContext() != null) GB.toast(getContext(), getContext().getString(R.string.health_connect_unavailable_summary), Toast.LENGTH_LONG, GB.ERROR);
                         return false;
                     }
                     healthConnectUtils.healthConnectDataSync(getContext(), client, (summary, inProgress) -> {
@@ -287,7 +287,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                         // Persist last manual sync status
                         GBApplication.getPrefs().getPreferences().edit().putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, summary).apply();
                         healthConnectManualSync.setEnabled(!inProgress);
-                    }, null, true); // true for forceFullResync for manual action
+                    }, null);
                     return true;
                 });
             }

@@ -56,6 +56,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
@@ -103,6 +104,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.LimitedQueue;
 import nodomain.freeyourgadget.gadgetbridge.util.PendingIntentUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 import nodomain.freeyourgadget.gadgetbridge.util.backup.PeriodicZipExporter;
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
 
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceType.AMAZFITBIP;
@@ -344,6 +346,8 @@ public class GBApplication extends Application {
         }
 
         BondingUtil.StartObservingAll(getBaseContext());
+
+        HealthConnectPermissionManager.checkAndRectifyPermissions(this);
     }
 
     private void startNotificationCollectorMonitorService() {
@@ -2365,6 +2369,9 @@ public class GBApplication extends Application {
 
         @Override
         public void onActivityResumed(@NonNull Activity activity) {
+            if (activity instanceof FragmentActivity) {
+                HealthConnectPermissionManager.showResetDialogIfNecessary((FragmentActivity) activity);
+            }
         }
 
         @Override
