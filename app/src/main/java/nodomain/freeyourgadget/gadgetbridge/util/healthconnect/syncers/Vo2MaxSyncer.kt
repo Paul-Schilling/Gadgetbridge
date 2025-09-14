@@ -17,52 +17,107 @@
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.permission.HealthPermission // Added import
+import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.metadata.Metadata
-import androidx.health.connect.client.units.Volume
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
+import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider
+import nodomain.freeyourgadget.gadgetbridge.model.Vo2MaxSample
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
+import android.content.Context
 
-private val LOG = LoggerFactory.getLogger("Vo2MaxSyncer") // Changed logger
+private val LOG = LoggerFactory.getLogger("Vo2MaxSyncer")
 
-internal suspend fun syncVo2Max(
-    offset: ZoneOffset,
-    db: DBHandler,
-    gbDevice: GBDevice,
-    healthConnectClient: HealthConnectClient,
-    metadata: Metadata,
-    sliceStart: Instant,
-    sliceEnd: Instant,
-    grantedPermissions: Set<String> // Added parameter
-) {
-    if (HealthPermission.getWritePermission(Vo2MaxRecord::class) !in grantedPermissions) {
-        LOG.info("Skipping VO2Max sync; Vo2MaxRecord permission not granted.")
-        return
-    }
+internal object Vo2MaxSyncer : HealthConnectSyncer {
+    override suspend fun sync(
+        healthConnectClient: HealthConnectClient,
+        gbDevice: GBDevice,
+        metadata: Metadata,
+        offset: ZoneOffset,
+        sliceStartBoundary: Instant,
+        sliceEndBoundary: Instant,
+        grantedPermissions: Set<String>,
+        db: DBHandler?,
+        deviceSamples: List<ActivitySample>?,
+        context: Context?
+    ): Boolean {
+        require(db != null) { "DBHandler must be provided for Vo2MaxSyncer." }
+        // deviceSamples and context are not used by this syncer.
 
-    val provider = gbDevice.deviceCoordinator.getVo2MaxSampleProvider(gbDevice, db.daoSession) ?: return
-    val samples = provider.getAllSamples(sliceStart.toEpochMilli(), sliceEnd.toEpochMilli())
-    LOG.info("Found ${samples.size} vo2max samples")
-    val records = mutableListOf<Record>()
-    for (sample in samples) {
-        val timestamp = Instant.ofEpochMilli(sample.timestamp)
-        records.add(
-            Vo2MaxRecord(
-                time = timestamp,
-                zoneOffset = offset,
-                vo2MillilitersPerMinuteKilogram = Volume.milliliters(sample.value.toDouble()).inMilliliters,
-                measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_METABOLIC_CART, // TODO should be read from provider
-                metadata = metadata
-            )
-        )
-    }
-    if (records.isNotEmpty()) {
-        HealthConnectUtils.insertRecords(records, healthConnectClient)
+        val deviceName = gbDevice.name
+
+        if (HealthPermission.getWritePermission(Vo2MaxRecord::class) !in grantedPermissions) {
+            LOG.info("Skipping VO2Max sync for device '$deviceName'; Vo2MaxRecord permission not granted.")
+            return true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val provider = gbDevice.deviceCoordinator.getVo2MaxSampleProvider(gbDevice, db.daoSession)
+            as? SampleProvider<Vo2MaxSample>
+
+        if (provider == null) {
+            LOG.warn("Vo2MaxSampleProvider not found for device '$deviceName'. Skipping VO2Max sync for slice $sliceStartBoundary to $sliceEndBoundary.")
+            return true
+        }
+
+        // Explicitly type and cast 'samples'
+        val samples: List<Vo2MaxSample> = try {
+            // Corrected call
+            provider.getAllActivitySamples(sliceStartBoundary.epochSecond.toInt(), sliceEndBoundary.epochSecond.toInt()) as List<Vo2MaxSample>
+        } catch (e: Exception) {
+            LOG.error("Error fetching VO2Max samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.", e)
+            return false
+        }
+
+        if (samples.isEmpty()) {
+            LOG.info("No VO2Max samples found for device '$deviceName' in slice $sliceStartBoundary to $sliceEndBoundary.")
+            return true
+        }
+
+        LOG.info("Found ${samples.size} VO2Max samples for device '$deviceName' in slice $sliceStartBoundary to $sliceEndBoundary.")
+
+        val recordsToInsert = mutableListOf<Record>()
+        for (sample in samples) { // 'sample' is now correctly typed as Vo2MaxSample
+            val timestamp = Instant.ofEpochMilli(sample.timestamp)
+
+            if (sample.value <= 0) {
+                LOG.warn("Skipping VO2Max sample for device '$deviceName' at $timestamp due to invalid value: ${sample.value}.")
+                continue
+            }
+
+            if (!timestamp.isBefore(sliceStartBoundary) && timestamp.isBefore(sliceEndBoundary)) {
+                recordsToInsert.add(
+                    Vo2MaxRecord(
+                        time = timestamp,
+                        zoneOffset = offset,
+                        vo2MillilitersPerMinuteKilogram = sample.value.toDouble(),
+                        measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_OTHER,
+                        metadata = metadata
+                    )
+                )
+            } else {
+                LOG.debug("Skipping VO2Max sample for device '$deviceName' at $timestamp as it's outside the slice $sliceStartBoundary - $sliceEndBoundary (original value: ${sample.value})")
+            }
+        }
+
+        if (recordsToInsert.isEmpty()) {
+            LOG.info("No valid VO2Max records to insert for device '$deviceName' in slice $sliceStartBoundary to $sliceEndBoundary after filtering.")
+            return true
+        }
+
+        LOG.info("Attempting to insert ${recordsToInsert.size} Vo2MaxRecord(s) for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
+        if (!HealthConnectUtils.insertRecords(recordsToInsert, healthConnectClient)) {
+            LOG.warn("Failed to insert Vo2MaxRecord chunk into Health Connect for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary. Marking slice as failed.")
+            return false
+        }
+
+        LOG.info("Successfully inserted Vo2MaxRecord(s) for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
+        return true
     }
 }
