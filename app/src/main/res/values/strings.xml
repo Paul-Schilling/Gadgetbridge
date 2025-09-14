@@ -4376,4 +4376,5 @@
     <string name="health_connect_prompt_full_dao_reset">All Health Connect permissions for Gadgetbridge have been revoked. Did you also remove all Data? If yes, resetting the sync history will allow to re-sync all old data chose you to give permissions again.</string>
     <string name="health_connect_reset_sync_history">Reset Sync History</string>
     <string name="health_connect_keep_sync_history">Keep Sync History</string>
+    <string name="health_connect_finished_with_errors">Health Connect Sync experienced errors, some data will not be available.</string>
 </resources>
