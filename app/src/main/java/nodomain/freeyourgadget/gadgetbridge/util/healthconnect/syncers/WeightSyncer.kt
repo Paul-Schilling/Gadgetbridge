@@ -16,22 +16,22 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 
+import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Mass
-import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
-import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
-import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider // Added for explicit provider typing
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
+import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
-import android.content.Context
 
 private val LOG = LoggerFactory.getLogger("WeightSyncer")
 
@@ -44,13 +44,9 @@ internal object WeightSyncer : HealthConnectSyncer {
         sliceStartBoundary: Instant,
         sliceEndBoundary: Instant,
         grantedPermissions: Set<String>,
-        db: DBHandler?,
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
-        require(db != null) { "DBHandler must be provided for WeightSyncer." }
-        // deviceSamples and context are not used.
-
         val deviceName = gbDevice.name
 
         if (HealthPermission.getWritePermission(WeightRecord::class) !in grantedPermissions) {
@@ -58,22 +54,21 @@ internal object WeightSyncer : HealthConnectSyncer {
             return true
         }
 
-        @Suppress("UNCHECKED_CAST")
-        val provider = gbDevice.deviceCoordinator.getWeightSampleProvider(gbDevice, db.daoSession)
-            as? SampleProvider<WeightSample> // Explicitly type the provider
+        val samples: List<WeightSample> = try {
+            GBApplication.acquireDB().use { dbInstance ->
+                @Suppress("UNCHECKED_CAST")
+                val provider = gbDevice.deviceCoordinator.getWeightSampleProvider(gbDevice, dbInstance.daoSession)
+                    as? SampleProvider<WeightSample>
 
-        if (provider == null) {
-            LOG.warn("WeightSampleProvider not found for device '$deviceName'. Skipping Weight sync for slice $sliceStartBoundary to $sliceEndBoundary.")
-            return true
-        }
-
-        val samples: List<WeightSample> // Explicitly type the list
-        try {
-            // Corrected call
-            samples = provider.getAllActivitySamples(sliceStartBoundary.epochSecond.toInt(), sliceEndBoundary.epochSecond.toInt()) as List<WeightSample>
+                if (provider == null) {
+                    LOG.warn("WeightSampleProvider not found for device '$deviceName'. Skipping Weight sync for slice $sliceStartBoundary to $sliceEndBoundary.")
+                    return@use emptyList<WeightSample>()
+                }
+                provider.getAllActivitySamples(sliceStartBoundary.epochSecond.toInt(), sliceEndBoundary.epochSecond.toInt()) as List<WeightSample>
+            }
         } catch (e: Exception) {
             LOG.error("Error fetching Weight samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.", e)
-            return false
+            return false // Indicate failure for this slice
         }
 
         LOG.info("Found ${samples.size} Weight samples for device '$deviceName' in slice $sliceStartBoundary to $sliceEndBoundary.")
@@ -85,8 +80,7 @@ internal object WeightSyncer : HealthConnectSyncer {
 
         val recordsToInsert = mutableListOf<Record>()
         for (sample in samples) {
-            val timestampValue = sample.timestamp // Direct access
-            // Corrected property access
+            val timestampValue = sample.timestamp
             val weightInKgValue = sample.getWeightKg()
 
             val timestamp = Instant.ofEpochMilli(timestampValue)
@@ -97,7 +91,7 @@ internal object WeightSyncer : HealthConnectSyncer {
                         WeightRecord(
                             time = timestamp,
                             zoneOffset = offset,
-                            weight = Mass.kilograms(weightInKgValue.toDouble()), // Ensure it's Double
+                            weight = Mass.kilograms(weightInKgValue.toDouble()),
                             metadata = metadata
                         )
                     )

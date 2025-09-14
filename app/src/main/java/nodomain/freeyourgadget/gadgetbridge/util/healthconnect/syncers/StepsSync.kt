@@ -21,7 +21,6 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Metadata
-import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils
@@ -41,14 +40,12 @@ internal object StepsSyncer : HealthConnectSyncer {
         sliceStartBoundary: Instant,
         sliceEndBoundary: Instant,
         grantedPermissions: Set<String>,
-        db: DBHandler?,
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
         require(deviceSamples != null) { "deviceSamples must be provided for StepsSyncer." }
-        // db and context are not used by this syncer.
 
-        val deviceName = gbDevice.name // Use Gadgetbridge device name
+        val deviceName = gbDevice.name
 
         // 1. Permission Check
         if (HealthPermission.getWritePermission(StepsRecord::class) !in grantedPermissions) {
