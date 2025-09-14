@@ -25,11 +25,12 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Length
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.StepAnalysis
-import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -47,23 +48,33 @@ internal object WorkoutSyncer : HealthConnectSyncer {
         sliceStartBoundary: Instant,
         sliceEndBoundary: Instant,
         grantedPermissions: Set<String>,
-        db: DBHandler?,
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
         require(context != null) { "Context must be provided for WorkoutSyncer." }
         require(deviceSamples != null) { "deviceSamples must be provided for WorkoutSyncer." }
-        // db is not used by this syncer.
 
         val deviceName = gbDevice.name
 
-        // 1. Permission Check for ExerciseSessionRecord (Primary)
+        // 1. Check if workout sync is enabled in preferences
+        if (!GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_WORKOUTS, false)) {
+            LOG.info("Skipping Workout sync for device '$deviceName'; feature disabled in preferences.")
+            return true
+        }
+
+        // 1. Check if workout sync is supported by device
+        if(!gbDevice.deviceCoordinator.supportsActivityTracks(gbDevice)) {
+            LOG.info("Skipping Workout sync for device '$deviceName'; feature not supported by device.")
+            return true
+        }
+
+        // 2. Permission Check for ExerciseSessionRecord (Primary)
         if (HealthPermission.getWritePermission(ExerciseSessionRecord::class) !in grantedPermissions) {
             LOG.info("Skipping Workout sync for device '$deviceName'; ExerciseSessionRecord permission not granted.")
             return true
         }
 
-        // 2. Relevant Input Data Check (Deriving workouts)
+        // 3. Relevant Input Data Check (Deriving workouts)
         if (deviceSamples.isEmpty()) {
             LOG.info("No device samples provided for workout analysis for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
             return true

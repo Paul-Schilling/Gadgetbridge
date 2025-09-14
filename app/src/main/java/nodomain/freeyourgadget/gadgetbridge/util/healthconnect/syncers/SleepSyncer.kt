@@ -22,7 +22,6 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.SleepAnalysis // Used for constants
-import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
@@ -42,12 +41,10 @@ internal object SleepSyncer : HealthConnectSyncer {
         sliceStartBoundary: Instant,
         sliceEndBoundary: Instant,
         grantedPermissions: Set<String>,
-        db: DBHandler?,
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
         require(deviceSamples != null) { "deviceSamples must be provided for SleepSyncer." }
-        // db and context are not used by this syncer.
 
         val deviceName = gbDevice.name // Use Gadgetbridge device name for logging
 
@@ -98,7 +95,7 @@ internal object SleepSyncer : HealthConnectSyncer {
         var sessionsProcessedInThisSlice = 0
 
         for (sessionSamplesList in potentialSleepSessions) {
-            if (sessionSamplesList.isEmpty()) { // Changed from < 1 to isEmpty()
+            if (sessionSamplesList.isEmpty()) {
                 LOG.debug("Skipping potential sleep session for device '$deviceName' with no samples.")
                 continue
             }
@@ -117,33 +114,47 @@ internal object SleepSyncer : HealthConnectSyncer {
 
                 val hcSessionStartTime = sessionActualStart
                 val hcSessionEndTime = if (sessionActualEnd.isAfter(hcSessionStartTime)) {
-                    sessionActualEnd.plusMillis(1)
+                    sessionActualEnd.plusMillis(1) // Ensure end is exclusive and after start
                 } else {
-                    hcSessionStartTime.plusSeconds(1)
+                    hcSessionStartTime.plusSeconds(1) // For single point or zero duration samples
                 }
 
                 val stages = mutableListOf<SleepSessionRecord.Stage>()
-                for (i in sessionSamplesList.indices) {
-                    val currentSample = sessionSamplesList[i]
-                    val hcStageType = mapActivityKindToSleepStage(currentSample.kind)
+                if (sessionSamplesList.isNotEmpty()) {
+                    var currentIndex = 0
+                    while (currentIndex < sessionSamplesList.size) {
+                        val firstSampleOfStage = sessionSamplesList[currentIndex]
+                        val stageType = mapActivityKindToSleepStage(firstSampleOfStage.kind)
 
-                    if (hcStageType == SleepSessionRecord.STAGE_TYPE_UNKNOWN) continue
+                        if (stageType == SleepSessionRecord.STAGE_TYPE_UNKNOWN) {
+                            currentIndex++ // Move to the next sample
+                            continue // Skip unknown stage types
+                        }
 
-                    var stageStartTime = Instant.ofEpochSecond(currentSample.timestamp.toLong())
-                    if(stageStartTime.isBefore(hcSessionStartTime)) stageStartTime = hcSessionStartTime
+                        val stageStartTime = Instant.ofEpochSecond(firstSampleOfStage.timestamp.toLong())
 
-                    val stageEndTime: Instant
-                    if (i < sessionSamplesList.size - 1) {
-                        var nextSampleTime = Instant.ofEpochSecond(sessionSamplesList[i + 1].timestamp.toLong())
-                        stageEndTime = if (nextSampleTime.isBefore(hcSessionEndTime)) nextSampleTime else hcSessionEndTime
-                    } else {
-                        stageEndTime = hcSessionEndTime
-                    }
+                        var nextDifferentSampleIndex = currentIndex + 1
+                        while (nextDifferentSampleIndex < sessionSamplesList.size &&
+                            mapActivityKindToSleepStage(sessionSamplesList[nextDifferentSampleIndex].kind) == stageType) {
+                            nextDifferentSampleIndex++
+                        }
 
-                    if (stageEndTime.isAfter(stageStartTime)) {
-                        stages.add(SleepSessionRecord.Stage(stageStartTime, stageEndTime, hcStageType))
-                    } else {
-                         LOG.trace("Skipping zero or negative duration stage for device '$deviceName' at $stageStartTime (type $hcStageType)")
+                        val stageEndTime: Instant
+                        if (nextDifferentSampleIndex < sessionSamplesList.size) {
+                            // Stage ends when the next, different sample begins
+                            stageEndTime = Instant.ofEpochSecond(sessionSamplesList[nextDifferentSampleIndex].timestamp.toLong())
+                        } else {
+                            // This is the last group of samples, so the stage extends to the end of the Health Connect session.
+                            stageEndTime = hcSessionEndTime
+                        }
+
+                        // Add stage only if it has a positive duration
+                        if (stageEndTime.isAfter(stageStartTime)) {
+                            stages.add(SleepSessionRecord.Stage(stageStartTime, stageEndTime, stageType))
+                        } else {
+                            LOG.trace("Skipping zero or negative duration stage for device '$deviceName' at $stageStartTime (type $stageType), proposed end $stageEndTime.")
+                        }
+                        currentIndex = nextDifferentSampleIndex // Move to the start of the next stage group
                     }
                 }
 

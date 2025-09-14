@@ -19,7 +19,6 @@ package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.metadata.Metadata
-import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import java.time.Instant
@@ -40,8 +39,6 @@ internal interface HealthConnectSyncer {
      * @param sliceStartBoundary The inclusive start boundary for the data slice to be synced.
      * @param sliceEndBoundary The exclusive end boundary for the data slice to be synced.
      * @param grantedPermissions A set of granted Health Connect permissions.
-     * @param db An optional DBHandler instance, used by syncers that fetch data via SampleProvider.
-     *           Null if not needed by the syncer.
      * @param deviceSamples An optional list of ActivitySample, used by syncers that process
      *                      pre-fetched activity data. Null if not needed by the syncer.
      * @param context An optional Android Context, used by syncers that might need it
@@ -58,7 +55,6 @@ internal interface HealthConnectSyncer {
         sliceStartBoundary: Instant,
         sliceEndBoundary: Instant,
         grantedPermissions: Set<String>,
-        db: DBHandler? = null,
         deviceSamples: List<ActivitySample>? = null,
         context: Context? = null
     ): Boolean

@@ -55,6 +55,13 @@
         android:summary="@string/pref_health_connect_sync_on_event_summary"
         app:iconSpaceReserved="true" />
 
+    <SwitchPreferenceCompat
+        android:layout_width="wrap_content"
+        android:defaultValue="false"
+        android:key="health_connect_sync_workouts"
+        android:summary="@string/pref_health_connect_sync_workouts_title"
+        app:iconSpaceReserved="true" />
+
     <Preference
         android:summary="@string/pref_health_connect_sync_autofetch_notice"
         app:singleLineTitle="false" />
