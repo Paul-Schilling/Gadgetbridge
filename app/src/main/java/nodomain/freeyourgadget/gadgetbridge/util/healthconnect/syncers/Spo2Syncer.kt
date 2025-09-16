@@ -55,15 +55,14 @@ internal object Spo2Syncer : HealthConnectSyncer {
         }
 
         // 2. Get Samples for the Slice (Provider Check is now inside)
-        val samples: List<AbstractSpo2Sample> = try {
+        val samples = try {
             GBApplication.acquireDB().use { dbInstance ->
                 val provider = gbDevice.deviceCoordinator.getSpo2SampleProvider(gbDevice, dbInstance.daoSession)
                 if (provider == null) {
                     LOG.warn("Spo2SampleProvider not found for device '$deviceName'. Skipping SpO2 sync for slice $sliceStartBoundary to $sliceEndBoundary.")
                     return@use emptyList<AbstractSpo2Sample>()
                 }
-                @Suppress("UNCHECKED_CAST")
-                provider.getAllSamples(sliceStartBoundary.toEpochMilli(), sliceEndBoundary.toEpochMilli()) as List<AbstractSpo2Sample>
+                provider.getAllSamples(sliceStartBoundary.toEpochMilli(), sliceEndBoundary.toEpochMilli())
             }
         } catch (e: Exception) {
             LOG.error("Error fetching SpO2 samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.", e)

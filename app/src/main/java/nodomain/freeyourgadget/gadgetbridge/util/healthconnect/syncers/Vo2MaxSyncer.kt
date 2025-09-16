@@ -53,18 +53,16 @@ internal object Vo2MaxSyncer : HealthConnectSyncer {
             return true
         }
 
-        val samples: List<Vo2MaxSample> = try {
+        val samples = try {
             GBApplication.acquireDB().use { dbInstance ->
-                @Suppress("UNCHECKED_CAST")
                 val provider = gbDevice.deviceCoordinator.getVo2MaxSampleProvider(gbDevice, dbInstance.daoSession)
-                    as? SampleProvider<Vo2MaxSample>
 
                 if (provider == null) {
                     LOG.warn("Vo2MaxSampleProvider not found for device '$deviceName'. Skipping VO2Max sync for slice $sliceStartBoundary to $sliceEndBoundary.")
                     return@use emptyList<Vo2MaxSample>()
                 }
                 // assuming getAllActivitySamples is the intended method for Vo2MaxSample as well by casting
-                provider.getAllActivitySamples(sliceStartBoundary.epochSecond.toInt(), sliceEndBoundary.epochSecond.toInt()) as List<Vo2MaxSample>
+                provider.getAllSamples(sliceStartBoundary.toEpochMilli(), sliceEndBoundary.toEpochMilli())
             }
         } catch (e: Exception) {
             LOG.error("Error fetching VO2Max samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.", e)
