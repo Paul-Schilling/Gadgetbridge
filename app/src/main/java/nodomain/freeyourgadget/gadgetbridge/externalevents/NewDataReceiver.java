@@ -57,7 +57,7 @@ public class NewDataReceiver {
                 this.context.unregisterReceiver(this.newDataBroadcastReceiver);
                 this.registered = false;
             } catch (Exception e) {
-                LOG.error("Error unregister volume receiver", e);
+                LOG.error("Error unregister new data receiver", e);
             }
         }
     }

@@ -54,17 +54,15 @@ internal object WeightSyncer : HealthConnectSyncer {
             return true
         }
 
-        val samples: List<WeightSample> = try {
+        val samples = try {
             GBApplication.acquireDB().use { dbInstance ->
-                @Suppress("UNCHECKED_CAST")
                 val provider = gbDevice.deviceCoordinator.getWeightSampleProvider(gbDevice, dbInstance.daoSession)
-                    as? SampleProvider<WeightSample>
 
                 if (provider == null) {
                     LOG.warn("WeightSampleProvider not found for device '$deviceName'. Skipping Weight sync for slice $sliceStartBoundary to $sliceEndBoundary.")
                     return@use emptyList<WeightSample>()
                 }
-                provider.getAllActivitySamples(sliceStartBoundary.epochSecond.toInt(), sliceEndBoundary.epochSecond.toInt()) as List<WeightSample>
+                provider.getAllSamples(sliceStartBoundary.toEpochMilli(), sliceEndBoundary.toEpochMilli())
             }
         } catch (e: Exception) {
             LOG.error("Error fetching Weight samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.", e)
