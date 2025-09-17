@@ -50,10 +50,10 @@ public class GenericTemperatureSampleProvider extends AbstractTimeSampleProvider
 
     private GenericTemperatureSample applyDefaults(final GenericTemperatureSample sample) {
         if (sample != null) {
-            if (defaultType != -1 && sample.getTemperatureType() == 0) {
+            if (defaultType != -1 && (sample.getTemperatureType() == null || sample.getTemperatureType() == 0)) {
                 sample.setTemperatureType(defaultType);
             }
-            if (defaultLocation != -1 && sample.getTemperatureLocation() == 0) {
+            if (defaultLocation != -1 && (sample.getTemperatureLocation() == null || sample.getTemperatureLocation() == 0)) {
                 sample.setTemperatureLocation(defaultLocation);
             }
         }
@@ -86,7 +86,7 @@ public class GenericTemperatureSampleProvider extends AbstractTimeSampleProvider
     @NonNull
     @Override
     public List<GenericTemperatureSample> getAllSamples(final long timestampFrom, final long timestampTo) {
-        return getAllSamples(timestampFrom, timestampTo).stream()
+        return super.getAllSamples(timestampFrom, timestampTo).stream()
                 .map(this::applyDefaults)
                 .collect(Collectors.toList());
     }
