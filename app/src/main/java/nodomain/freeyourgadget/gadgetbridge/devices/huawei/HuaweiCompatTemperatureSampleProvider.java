@@ -1,5 +1,8 @@
 package nodomain.freeyourgadget.gadgetbridge.devices.huawei;
 
+import static nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample.LOCATION_WRIST;
+import static nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample.TYPE_SKIN;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -252,7 +255,7 @@ public class HuaweiCompatTemperatureSampleProvider implements TimeSampleProvider
                 for (HuaweiDictDataValues vl : valuesData) {
                     double skinTemperature = HuaweiUtil.convBytes2Double(vl.getValue());
                     if (skinTemperature >= 20 && skinTemperature <= 42) {
-                        res.add(new HuaweiTemperatureSample(vl.getHuaweiDictData().getStartTimestamp(), vl.getHuaweiDictData().getDeviceId(), vl.getHuaweiDictData().getUserId(), Math.max(vl.getHuaweiDictData().getModifyTimestamp(), vl.getHuaweiDictData().getEndTimestamp()), (float) skinTemperature));
+                        res.add(new HuaweiTemperatureSample(vl.getHuaweiDictData().getStartTimestamp(), vl.getHuaweiDictData().getDeviceId(), vl.getHuaweiDictData().getUserId(), Math.max(vl.getHuaweiDictData().getModifyTimestamp(), vl.getHuaweiDictData().getEndTimestamp()), (float) skinTemperature, TYPE_SKIN, LOCATION_WRIST));
                     }
                 }
                 daoSession.getHuaweiTemperatureSampleDao().insertInTx(res);

@@ -95,7 +95,6 @@ public class GBDaoGenerator {
         addHuamiExtendedActivitySample(schema, user, device);
         addHuamiStressSample(schema, user, device);
         addHuamiSpo2Sample(schema, user, device);
-        addHuamiZeppOsSkinTemperatureSample(schema, user, device);
         addHuamiHeartRateManualSample(schema, user, device);
         addHuamiHeartRateMaxSample(schema, user, device);
         addHuamiHeartRateRestingSample(schema, user, device);
@@ -392,15 +391,6 @@ public class GBDaoGenerator {
         return spo2sample;
     }
 
-    private static Entity addHuamiZeppOsSkinTemperatureSample(Schema schema, Entity user, Entity device) {
-        Entity temperatureSample = addEntity(schema, "HuamiZeppOsSkinTemperatureSample");
-        addCommonTimeSampleProperties("GenericTemperatureSample", temperatureSample, user, device);
-        temperatureSample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE).codeBeforeGetter(
-                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_SKIN + "; }\n" +
-                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_WRIST + "; }");
-        return temperatureSample;
-    }
-
     private static Entity addHuamiHeartRateManualSample(Schema schema, Entity user, Entity device) {
         Entity hrManualSample = addEntity(schema, "HuamiHeartRateManualSample");
         addCommonTimeSampleProperties("AbstractHeartRateSample", hrManualSample, user, device);
@@ -668,9 +658,9 @@ public class GBDaoGenerator {
     private static Entity addColmiTemperatureSample(Schema schema, Entity user, Entity device) {
         Entity sample = addEntity(schema, "ColmiTemperatureSample");
         addCommonTimeSampleProperties("AbstractTemperatureSample", sample, user, device);
-        sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE).codeBeforeGetter(
-                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_SKIN + "; }\n" +
-                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_UNKNOWN + "; }");
+        sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull();
+        sample.addIntProperty("TemperatureType");
+        sample.addIntProperty("TemperatureLocation");
         return sample;
     }
 
@@ -1619,9 +1609,7 @@ public class GBDaoGenerator {
         sample.addDoubleProperty("minOxygenSaturation").notNull();
         sample.addDoubleProperty("maxOxygenSaturation").notNull();
         sample.addDoubleProperty("minBreathRate").notNull();
-        sample.addDoubleProperty("maxBreathRate").notNull().codeBeforeGetter(
-                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_SKIN + "; }\n" +
-                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_UNKNOWN + "; }");
+        sample.addDoubleProperty("maxBreathRate").notNull();
 
         final Index indexWakeUp = new Index();
         indexWakeUp.addProperty(wakeupTime);
@@ -1634,9 +1622,9 @@ public class GBDaoGenerator {
         Entity sample = addEntity(schema, "HuaweiTemperatureSample");
         addCommonTimeSampleProperties("AbstractTemperatureSample", sample, user, device);
         sample.addLongProperty("lastTimestamp").notNull().index();
-        sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE).codeBeforeGetter(
-                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_SKIN + "; }\n" +
-                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_UNKNOWN + "; }");
+        sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull();
+        sample.addIntProperty("TemperatureType");
+        sample.addIntProperty("TemperatureLocation");
         return sample;
     }
 
@@ -1927,9 +1915,9 @@ public class GBDaoGenerator {
 
     private static Entity addFemometerVinca2TemperatureSample(Schema schema, Entity user, Entity device) {
         Entity sample = addEntity(schema, "FemometerVinca2TemperatureSample");
-        sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE).codeBeforeGetter(
-                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_BODY + "; }\n" +
-                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_MOUTH + "; }");
+        sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull();
+        sample.addIntProperty("TemperatureType");
+        sample.addIntProperty("TemperatureLocation");
         addCommonTimeSampleProperties("AbstractTemperatureSample", sample, user, device);
         return sample;
     }
@@ -1938,9 +1926,9 @@ public class GBDaoGenerator {
         Entity sample = addEntity(schema, "MijiaLywsdRealtimeSample");
         addCommonTimeSampleProperties("AbstractTemperatureSample", sample, user, device);
         sample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(OVERRIDE);
-        sample.addIntProperty("humidity").notNull().codeBeforeGetter(OVERRIDE).codeBeforeGetter(
-                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_AMBIENT + "; }\n" +
-                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_UNKNOWN + "; }");
+        sample.addIntProperty("humidity").notNull();
+        sample.addIntProperty("TemperatureType");
+        sample.addIntProperty("TemperatureLocation");
         return sample;
     }
 
@@ -1992,9 +1980,9 @@ public class GBDaoGenerator {
     private static Entity addGenericTemperatureSample(Schema schema, Entity user, Entity device) {
         Entity temperatureSample = addEntity(schema, "GenericTemperatureSample");
         addCommonTimeSampleProperties("AbstractTemperatureSample", temperatureSample, user, device);
-        temperatureSample.addFloatProperty(SAMPLE_TEMPERATURE).notNull().codeBeforeGetter(
-                "public int getTemperatureType() { return " + TEMPERATURE_TYPE_UNKNOWN + "; }\n" +
-                        "public int getTemperatureLocation() { return " + TEMPERATURE_LOCATION_UNKNOWN + "; }");
+        temperatureSample.addFloatProperty(SAMPLE_TEMPERATURE).notNull();
+        temperatureSample.addIntProperty("TemperatureType");
+        temperatureSample.addIntProperty("TemperatureLocation");
         return temperatureSample;
     }
 

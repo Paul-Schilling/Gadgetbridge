@@ -74,7 +74,10 @@ public class HuaweiTemperatureSampleProvider extends AbstractTimeSampleProvider<
 
     @Override
     public HuaweiTemperatureSample createSample() {
-        return new HuaweiTemperatureSample();
+        HuaweiTemperatureSample sample = new HuaweiTemperatureSample();
+        sample.setTemperatureType(TemperatureSample.TYPE_SKIN);
+        sample.setTemperatureLocation(TemperatureSample.LOCATION_WRIST);
+        return sample;
     }
 
 
