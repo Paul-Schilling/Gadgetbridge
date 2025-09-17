@@ -33,10 +33,10 @@ import java.util.List;
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
-import nodomain.freeyourgadget.gadgetbridge.devices.AbstractTimeSampleProvider;
+import nodomain.freeyourgadget.gadgetbridge.devices.GenericTemperatureSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.huami.HuamiCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession;
-import nodomain.freeyourgadget.gadgetbridge.entities.HuamiZeppOsSkinTemperatureSample; // Added
+import nodomain.freeyourgadget.gadgetbridge.entities.GenericTemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.HuamiFetcher;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
@@ -64,44 +64,50 @@ public class FetchTemperatureOperation extends AbstractRepeatingFetchOperation {
             return false;
         }
 
-        try (final DBHandler handler = GBApplication.acquireDB()) {
+        final ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+
+        final List<GenericTemperatureSample> samples = new ArrayList<>();
+
+        while (buffer.position() < bytes.length) {
+            final int unk1 = buffer.getShort(); // 32767
+            final int temperature = buffer.getShort();
+            final int unk3 = buffer.getShort(); // 23130
+            final int unk4 = buffer.getShort(); // 23130
+
+            LOG.trace(
+                    "Temperature at {}: {}",
+                    DateTimeUtils.formatIso8601(timestamp.getTime()),
+                    temperature
+            );
+
+            final GenericTemperatureSample sample = new GenericTemperatureSample();
+            sample.setTimestamp(timestamp.getTimeInMillis());
+            sample.setTemperature(temperature / 100f);
+            sample.setTemperatureType(0);
+            samples.add(sample);
+
+            timestamp.add(Calendar.MINUTE, 1);
+        }
+
+        timestamp.add(Calendar.MINUTE, -1);
+
+        return persistSamples(samples);
+    }
+
+    protected boolean persistSamples(final List<GenericTemperatureSample> samples) {
+        try (DBHandler handler = GBApplication.acquireDB()) {
             final DaoSession session = handler.getDaoSession();
 
             final HuamiCoordinator coordinator = (HuamiCoordinator) getDevice().getDeviceCoordinator();
-
-            final AbstractTimeSampleProvider<HuamiZeppOsSkinTemperatureSample> sampleProvider = coordinator.getTemperatureSampleProvider(getDevice(), session);
-
-            final ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-
-            final List<HuamiZeppOsSkinTemperatureSample> samples = new ArrayList<>();
-
-            while (buffer.position() < bytes.length) {
-                final int unk1 = buffer.getShort(); // 32767
-                final int temperature = buffer.getShort();
-                final int unk3 = buffer.getShort(); // 23130
-                final int unk4 = buffer.getShort(); // 23130
-
-                LOG.trace(
-                        "Temperature at {}: {}",
-                        DateTimeUtils.formatIso8601(timestamp.getTime()),
-                        temperature
-                );
-
-                final HuamiZeppOsSkinTemperatureSample sample = new HuamiZeppOsSkinTemperatureSample();
-                sample.setTimestamp(timestamp.getTimeInMillis());
-                sample.setTemperature(temperature / 100f);
-                samples.add(sample);
-
-                timestamp.add(Calendar.MINUTE, 1);
-            }
-            timestamp.add(Calendar.MINUTE, -1);
+            final GenericTemperatureSampleProvider sampleProvider = coordinator.getTemperatureSampleProvider(getDevice(), session);
 
             sampleProvider.persistForDevice(getContext(), getDevice(), samples);
-            return true;
         } catch (final Exception e) {
             GB.toast(getContext(), "Error saving temperature samples", Toast.LENGTH_LONG, GB.ERROR, e);
             return false;
         }
+
+        return true;
     }
 
     @Override

@@ -40,14 +40,14 @@ public interface TemperatureSample extends TimeSample {
     /**
      * Returns the temperature type (the position on the body where the measurement was taken).
      */
-    default int getTemperatureType() {
+    default Integer getTemperatureType() {
         return TYPE_UNKNOWN;
     }
 
     /**
      * Returns the temperature measurement location (the position on the body where the measurement was taken).
      */
-    default int getTemperatureLocation() {
+    default Integer getTemperatureLocation() {
         return LOCATION_UNKNOWN;
     }
 }

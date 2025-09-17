@@ -258,7 +258,8 @@ public class HuaweiCompatTemperatureSampleProvider implements TimeSampleProvider
                                 vl.getHuaweiDictData().getUserId(),
                                 Math.max(vl.getHuaweiDictData().getModifyTimestamp(), vl.getHuaweiDictData().getEndTimestamp()),
                                 (float) skinTemperature,
-                                TemperatureSample.TYPE_SKIN
+                                TemperatureSample.TYPE_SKIN,
+                                TemperatureSample.LOCATION_WRIST
                         ));
                     }
                 }
