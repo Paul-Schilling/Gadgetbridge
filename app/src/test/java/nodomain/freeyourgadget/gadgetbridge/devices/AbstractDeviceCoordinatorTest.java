@@ -25,7 +25,7 @@ public class AbstractDeviceCoordinatorTest extends TestBase {
             put("Amazfit Helio Ring", DeviceType.AMAZFITHELIORING);
             put("Amazfit T-Rex 2", DeviceType.AMAZFITTREX2); // #3033
             put("Xiaomi Band 9 Active AB01", DeviceType.MIBAND9ACTIVE);
-            put("vÃ­voactive 6", DeviceType.GARMIN_VIVOACTIVE_6);
+            put("vívoactive 6", DeviceType.GARMIN_VIVOACTIVE_6);
             put("HC96", DeviceType.HC96);
             put("P8", DeviceType.WASPOS); // from wasp-os source
             put("P8DFU", DeviceType.WASPOS); // from wasp-os source
@@ -36,6 +36,7 @@ public class AbstractDeviceCoordinatorTest extends TestBase {
             put("Y66(ID-AB01)", DeviceType.Y66);
             put("R11C_B200", DeviceType.YAWELL_R11);
             put("R11_B200", DeviceType.YAWELL_R11);
+            put("HryFine", DeviceType.HRYFINE);
             put("WF-C710N", DeviceType.SONY_WF_C710N);
             put("John's WF-C710N", DeviceType.SONY_WF_C710N);
             put("LE_WF-C710N", null);
@@ -82,7 +83,7 @@ public class AbstractDeviceCoordinatorTest extends TestBase {
             put("IMP-2027", DeviceType.VIVITAR_HR_BP_MONITOR_ACTIVITY_TRACKER); // #3925
             put("CMF Buds Pro 2", DeviceType.NOTHING_CMF_BUDS_PRO_2); // #3924
             put("CMF Watch Pro 2-0DCA", DeviceType.NOTHING_CMF_WATCH_PRO_2); // #3899
-            put("vÃ­vomove Trend", DeviceType.GARMIN_VIVOMOVE_TREND); // #3875
+            put("vívomove Trend", DeviceType.GARMIN_VIVOMOVE_TREND); // #3875
             put("fenix 5", DeviceType.GARMIN_FENIX_5); // #3869
             put("Forerunner 255S", DeviceType.GARMIN_FORERUNNER_255S); // #3841
             put("Venu 2", DeviceType.GARMIN_VENU_2); // #3835
@@ -99,20 +100,20 @@ public class AbstractDeviceCoordinatorTest extends TestBase {
             put("Xiaomi Smart Band 8 Pro CF08", DeviceType.MIBAND8PRO); // #3471
             put("Xiaomi Smart Band 8 D3BD", DeviceType.MIBAND8); // #3146
             put("Watch Pro", DeviceType.NOTHING_CMF_WATCH_PRO); // #3468
-            put("vÃ­voactive 5", DeviceType.GARMIN_VIVOACTIVE_5); // #3459
+            put("vívoactive 5", DeviceType.GARMIN_VIVOACTIVE_5); // #3459
             put("ColaCao23", DeviceType.COLACAO23); // #3455
             put("ColaCao21", DeviceType.COLACAO21); // #2955
             put("Xiaomi Watch S1 Pro CF1B", DeviceType.XIAOMI_WATCH_S1_PRO); // #3450
             put("Ear (2)", DeviceType.NOTHING_EAR2); // #3450
             put("realme Buds T110", DeviceType.REALME_BUDS_T110);
             put("Redmi Smart Band 2 604D", DeviceType.REDMISMARTBAND2); // #3274
-            put("vÃ­vosmart 5", DeviceType.GARMIN_VIVOSMART_5); // #3269
+            put("vívosmart 5", DeviceType.GARMIN_VIVOSMART_5); // #3269
             put("Instinct Crossover", DeviceType.GARMIN_INSTINCT_CROSSOVER); // #3252
             put("Xiaomi Watch S3 eSIM 9BD2", DeviceType.XIAOMI_WATCH_S3); // #3506
             put("Amazfit Bip Lite", DeviceType.AMAZFITBIP_LITE); // #1648
             put("Mi Band 3", DeviceType.MIBAND3); // #1113
             put("Q82543", DeviceType.Q8); // #978
-            put("vÃ­vomove HR", DeviceType.VIVOMOVE_HR); // #959
+            put("vívomove HR", DeviceType.VIVOMOVE_HR); // #959
             put("WH-1000XM4", DeviceType.SONY_WH_1000XM4); // #2549
             put("Mi Smart Band 6", DeviceType.MIBAND6); // #2263
             put("Mi Watch Lite_ABF4", DeviceType.MIWATCHLITE); // #2234
