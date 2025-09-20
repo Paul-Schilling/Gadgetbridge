@@ -80,6 +80,7 @@ public class GB {
     public static final String NOTIFICATION_CHANNEL_ID_LOW_BATTERY = "low_battery";
     public static final String NOTIFICATION_CHANNEL_ID_FULL_BATTERY = "full_battery";
     public static final String NOTIFICATION_CHANNEL_ID_GPS = "gps";
+    public static final String NOTIFICATION_CHANNEL_ID_HEALTH_CONNECT_SYNC = "gadgetbridge_health_connect_sync";
 
     public static final int NOTIFICATION_ID = 1;
     public static final int NOTIFICATION_ID_INSTALL = 2;
@@ -171,6 +172,12 @@ public class GB {
                     context.getString(R.string.notification_channel_gps),
                     NotificationManager.IMPORTANCE_MIN);
             notificationManager.createNotificationChannel(channelGps);
+
+            NotificationChannel channelHealthConnectSync = new NotificationChannel(
+                    NOTIFICATION_CHANNEL_ID_HEALTH_CONNECT_SYNC,
+                    context.getString(R.string.notification_channel_health_connect_sync_name),
+                    NotificationManager.IMPORTANCE_LOW);
+            notificationManager.createNotificationChannel(channelHealthConnectSync);
         }
 
         notificationChannelsCreated = true;

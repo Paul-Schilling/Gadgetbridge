@@ -65,7 +65,7 @@ public class HealthConnectSyncWorker extends CoroutineWorker {
     @NonNull
     private ForegroundInfo createForegroundInfo() {
         Context context = getApplicationContext();
-        String channelId = GB.NOTIFICATION_CHANNEL_ID;
+        String channelId = GB.NOTIFICATION_CHANNEL_ID_HEALTH_CONNECT_SYNC;
         String title = context.getString(R.string.health_connect_sync_notification_title);
         String message = context.getString(R.string.health_connect_sync_notification_message);
 

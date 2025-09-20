@@ -4374,4 +4374,5 @@
     <string name="health_connect_keep_sync_history">Keep Sync History</string>
     <string name="health_connect_finished_with_errors">Health Connect Sync experienced errors, some data will not be available.</string>
     <string name="pref_health_connect_sync_workouts_title">Sync tracked activities as workouts on supported devices</string>
+    <string name="notification_channel_health_connect_sync_name">Health Connect Sync</string>
 </resources>

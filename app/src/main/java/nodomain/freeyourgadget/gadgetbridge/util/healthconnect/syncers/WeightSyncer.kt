@@ -47,7 +47,7 @@ internal object WeightSyncer : HealthConnectSyncer {
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
-        val deviceName = gbDevice.name
+        val deviceName = gbDevice.aliasOrName
 
         if (HealthPermission.getWritePermission(WeightRecord::class) !in grantedPermissions) {
             LOG.info("Skipping Weight sync for device '$deviceName'; WeightRecord permission not granted.")

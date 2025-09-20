@@ -46,7 +46,7 @@ internal object Vo2MaxSyncer : HealthConnectSyncer {
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
-        val deviceName = gbDevice.name
+        val deviceName = gbDevice.aliasOrName
 
         if (HealthPermission.getWritePermission(Vo2MaxRecord::class) !in grantedPermissions) {
             LOG.info("Skipping VO2Max sync for device '$deviceName'; Vo2MaxRecord permission not granted.")

@@ -54,7 +54,7 @@ internal object WorkoutSyncer : HealthConnectSyncer {
         require(context != null) { "Context must be provided for WorkoutSyncer." }
         require(deviceSamples != null) { "deviceSamples must be provided for WorkoutSyncer." }
 
-        val deviceName = gbDevice.name
+        val deviceName = gbDevice.aliasOrName
 
         // 1. Check if workout sync is enabled in preferences
         if (!GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_WORKOUTS, false)) {

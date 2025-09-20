@@ -50,7 +50,7 @@ internal object HeartRateSyncer : HealthConnectSyncer {
     ): Boolean {
         require(deviceSamples != null) { "deviceSamples must be provided for HeartRateSyncer." }
 
-        val deviceName = gbDevice.name // Use Gadgetbridge device name for logging
+        val deviceName = gbDevice.aliasOrName // Use Gadgetbridge device name for logging
 
         // 1. Permission Check
         if (HealthPermission.getWritePermission(HeartRateRecord::class) !in grantedPermissions) {

@@ -21,7 +21,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.Metadata
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.SleepAnalysis // Used for constants
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.SleepAnalysis
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
@@ -46,7 +46,7 @@ internal object SleepSyncer : HealthConnectSyncer {
     ): Boolean {
         require(deviceSamples != null) { "deviceSamples must be provided for SleepSyncer." }
 
-        val deviceName = gbDevice.name // Use Gadgetbridge device name for logging
+        val deviceName = gbDevice.aliasOrName
 
         if (HealthPermission.getWritePermission(SleepSessionRecord::class) !in grantedPermissions) {
             LOG.info("Skipping Sleep sync for device '$deviceName'; SleepSessionRecord permission not granted.")
@@ -58,113 +58,98 @@ internal object SleepSyncer : HealthConnectSyncer {
             return true
         }
 
-        val potentialSleepSessions = mutableListOf<List<ActivitySample>>()
-        val currentSessionSamples = mutableListOf<ActivitySample>()
+        val sortedDeviceSamples = deviceSamples.sortedBy { it.timestamp }
 
-        deviceSamples.sortedBy { it.timestamp }.forEach { sample ->
-            if (isSleepActivityKind(sample.kind)) {
-                if (currentSessionSamples.isNotEmpty()) {
-                    val timeDiffSeconds = sample.timestamp - currentSessionSamples.last().timestamp
-                    if (timeDiffSeconds > SleepAnalysis.MAX_WAKE_PHASE_LENGTH) {
-                        if (currentSessionSamples.last().timestamp - currentSessionSamples.first().timestamp >= SleepAnalysis.MIN_SESSION_LENGTH) {
-                            potentialSleepSessions.add(ArrayList(currentSessionSamples))
-                        }
-                        currentSessionSamples.clear()
-                    }
-                }
-                currentSessionSamples.add(sample)
-            } else {
-                if (currentSessionSamples.isNotEmpty() && currentSessionSamples.last().timestamp - currentSessionSamples.first().timestamp >= SleepAnalysis.MIN_SESSION_LENGTH) {
-                    potentialSleepSessions.add(ArrayList(currentSessionSamples))
-                }
-                currentSessionSamples.clear()
-            }
-        }
-        if (currentSessionSamples.isNotEmpty() && currentSessionSamples.last().timestamp - currentSessionSamples.first().timestamp >= SleepAnalysis.MIN_SESSION_LENGTH) {
-            potentialSleepSessions.add(ArrayList(currentSessionSamples))
-        }
+        val sleepAnalysis = SleepAnalysis()
+        val allIdentifiedSessions = sleepAnalysis.calculateSleepSessions(sortedDeviceSamples)
 
-        if (potentialSleepSessions.isEmpty()) {
-            LOG.info("No potential sleep sessions derived from device samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
+        if (allIdentifiedSessions.isEmpty()) {
+            LOG.info("No sleep sessions identified by SleepAnalysis for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
             return true
         }
 
-        LOG.info("Found ${potentialSleepSessions.size} potential sleep sessions for device '$deviceName'. Filtering by slice: $sliceStartBoundary to $sliceEndBoundary.")
+        LOG.info("SleepAnalysis identified ${allIdentifiedSessions.size} sleep sessions for device '$deviceName'. Filtering by slice: $sliceStartBoundary to $sliceEndBoundary.")
 
         var anySessionInsertionFailed = false
         var sessionsProcessedInThisSlice = 0
 
-        for (sessionSamplesList in potentialSleepSessions) {
-            if (sessionSamplesList.isEmpty()) {
-                LOG.debug("Skipping potential sleep session for device '$deviceName' with no samples.")
-                continue
-            }
+        for (analysisSession in allIdentifiedSessions) {
+            // Get session boundaries from SleepAnalysis (timestamps of first and last sample in the session)
+            val sessionBoundaryStart = analysisSession.sleepStart.toInstant()
+            val sessionBoundaryEndInclusive = analysisSession.sleepEnd.toInstant() // Timestamp of the last sample
 
-            val sessionActualStart = Instant.ofEpochSecond(sessionSamplesList.first().timestamp.toLong())
-            val sessionActualEnd = Instant.ofEpochSecond(sessionSamplesList.last().timestamp.toLong())
+            // Perform a preliminary overlap check with the current slice
+            if (sessionBoundaryStart.isBefore(sliceEndBoundary) && sessionBoundaryEndInclusive.isAfter(sliceStartBoundary)) {
 
-            if (sessionActualStart.isBefore(sliceEndBoundary) && sessionActualEnd.isAfter(sliceStartBoundary)) {
-                if (!sessionActualEnd.isAfter(sessionActualStart) && sessionSamplesList.size > 1) {
-                    LOG.warn("Skipping invalid sleep session for device '$deviceName': End time $sessionActualEnd is not after start time $sessionActualStart with ${sessionSamplesList.size} samples.")
+                // Filter the original (sorted) device samples that fall within this specific session's timeframe
+                val samplesForThisSession = sortedDeviceSamples.filter {
+                    val sampleEpochSeconds = it.timestamp.toLong()
+                    sampleEpochSeconds >= (analysisSession.sleepStart.time / 1000L) &&
+                            sampleEpochSeconds <= (analysisSession.sleepEnd.time / 1000L)
+                }
+
+                if (samplesForThisSession.isEmpty()) {
+                    LOG.debug("Skipping session from SleepAnalysis for device '$deviceName' as no samples were found in the original list for its timeframe ($sessionBoundaryStart to $sessionBoundaryEndInclusive).")
                     continue
                 }
 
-                sessionsProcessedInThisSlice++
-                LOG.info("Processing sleep session for device '$deviceName' (Samples from: $sessionActualStart to $sessionActualEnd) as it overlaps with slice $sliceStartBoundary to $sliceEndBoundary.")
+                val nominalSessionStart = samplesForThisSession.first().timestamp.toLong().let { Instant.ofEpochSecond(it) }
+                val nominalSessionEnd = samplesForThisSession.last().timestamp.toLong().let { Instant.ofEpochSecond(it) }
 
-                val hcSessionStartTime = sessionActualStart
-                val hcSessionEndTime = if (sessionActualEnd.isAfter(hcSessionStartTime)) {
-                    sessionActualEnd.plusMillis(1) // Ensure end is exclusive and after start
-                } else {
-                    hcSessionStartTime.plusSeconds(1) // For single point or zero duration samples
-                }
+                LOG.info("Processing sleep session (identified by SleepAnalysis) for device '$deviceName' (Nominal sample range: $nominalSessionStart to $nominalSessionEnd) as it overlaps with slice $sliceStartBoundary to $sliceEndBoundary.")
+                sessionsProcessedInThisSlice++
 
                 val stages = mutableListOf<SleepSessionRecord.Stage>()
-                if (sessionSamplesList.isNotEmpty()) {
+                if (samplesForThisSession.isNotEmpty()) {
                     var currentIndex = 0
-                    while (currentIndex < sessionSamplesList.size) {
-                        val firstSampleOfStage = sessionSamplesList[currentIndex]
+                    while (currentIndex < samplesForThisSession.size) {
+                        val firstSampleOfStage = samplesForThisSession[currentIndex]
                         val stageType = mapActivityKindToSleepStage(firstSampleOfStage.kind)
 
                         if (stageType == SleepSessionRecord.STAGE_TYPE_UNKNOWN) {
-                            currentIndex++ // Move to the next sample
-                            continue // Skip unknown stage types
+                            currentIndex++
+                            continue
                         }
 
                         val stageStartTime = Instant.ofEpochSecond(firstSampleOfStage.timestamp.toLong())
-
                         var nextDifferentSampleIndex = currentIndex + 1
-                        while (nextDifferentSampleIndex < sessionSamplesList.size &&
-                            mapActivityKindToSleepStage(sessionSamplesList[nextDifferentSampleIndex].kind) == stageType) {
+                        while (nextDifferentSampleIndex < samplesForThisSession.size &&
+                            mapActivityKindToSleepStage(samplesForThisSession[nextDifferentSampleIndex].kind) == stageType) {
                             nextDifferentSampleIndex++
                         }
 
                         val stageEndTime: Instant
-                        if (nextDifferentSampleIndex < sessionSamplesList.size) {
+                        if (nextDifferentSampleIndex < samplesForThisSession.size) {
                             // Stage ends when the next, different sample begins
-                            stageEndTime = Instant.ofEpochSecond(sessionSamplesList[nextDifferentSampleIndex].timestamp.toLong())
+                            stageEndTime = Instant.ofEpochSecond(samplesForThisSession[nextDifferentSampleIndex].timestamp.toLong())
                         } else {
-                            // This is the last group of samples, so the stage extends to the end of the Health Connect session.
-                            stageEndTime = hcSessionEndTime
+                            // This is the last stage of this session. End time is slightly after the last sample's timestamp.
+                            val lastSampleTimestamp = samplesForThisSession.last().timestamp.toLong()
+                            val provisionalEnd = Instant.ofEpochSecond(lastSampleTimestamp)
+                            // Ensure endTime is exclusive and after startTime
+                            stageEndTime = if (provisionalEnd.plusMillis(1).isAfter(stageStartTime)) {
+                                provisionalEnd.plusMillis(1)
+                            } else {
+                                stageStartTime.plusSeconds(1) // Fallback for very short/single sample stages
+                            }
                         }
 
-                        // Add stage only if it has a positive duration
                         if (stageEndTime.isAfter(stageStartTime)) {
                             stages.add(SleepSessionRecord.Stage(stageStartTime, stageEndTime, stageType))
                         } else {
                             LOG.trace("Skipping zero or negative duration stage for device '$deviceName' at $stageStartTime (type $stageType), proposed end $stageEndTime.")
                         }
-                        currentIndex = nextDifferentSampleIndex // Move to the start of the next stage group
+                        currentIndex = nextDifferentSampleIndex
                     }
                 }
 
                 if (stages.isEmpty()) {
-                    LOG.warn("No valid sleep stages derived for session (Samples from $sessionActualStart to $sessionActualEnd) for device '$deviceName'. Skipping this session.")
+                    LOG.warn("No valid sleep stages derived for session (Nominal range: $nominalSessionStart to $nominalSessionEnd, identified by SleepAnalysis) for device '$deviceName'. Skipping this session.")
                     continue
                 }
 
                 val recordFinalStartTime = stages.first().startTime
-                val recordFinalEndTime = stages.last().endTime
+                val recordFinalEndTime = stages.last().endTime // This is the exclusive end of the last stage
 
                 if (!recordFinalEndTime.isAfter(recordFinalStartTime)) {
                     LOG.warn("Skipping sleep session for device '$deviceName' due to invalid overall stage timings after processing (End: $recordFinalEndTime, Start: $recordFinalStartTime). Stages: ${stages.size}")
@@ -185,12 +170,12 @@ internal object SleepSyncer : HealthConnectSyncer {
                 if (!HealthConnectUtils.insertRecords(listOf(sessionRecord), healthConnectClient)) {
                     LOG.warn("Failed to insert SleepSessionRecord for device '$deviceName' (Session: $recordFinalStartTime to $recordFinalEndTime). Marking slice as failed for sleep.")
                     anySessionInsertionFailed = true
-                    break
+                    break // Stop processing this slice if one insertion fails
                 } else {
                     LOG.info("Successfully inserted SleepSessionRecord for device '$deviceName' (Session: $recordFinalStartTime to $recordFinalEndTime). Stages: ${stages.size}")
                 }
             } else {
-                LOG.debug("Skipping sleep session for device '$deviceName' (Samples from $sessionActualStart to $sessionActualEnd) as it does not overlap with current slice ($sliceStartBoundary to $sliceEndBoundary).")
+                LOG.debug("Skipping sleep session (identified by SleepAnalysis) for device '$deviceName' (Timeframe: $sessionBoundaryStart to $sessionBoundaryEndInclusive) as it does not overlap with current slice ($sliceStartBoundary to $sliceEndBoundary).")
             }
         }
 
@@ -198,8 +183,8 @@ internal object SleepSyncer : HealthConnectSyncer {
             return false
         }
 
-        if (sessionsProcessedInThisSlice == 0 && potentialSleepSessions.isNotEmpty()) {
-            LOG.info("No sleep sessions were processed for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary (e.g., all outside this slice or no valid stages).")
+        if (sessionsProcessedInThisSlice == 0 && allIdentifiedSessions.isNotEmpty()) {
+            LOG.info("No sleep sessions were processed for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary (e.g., all outside this slice, no valid stages, or no samples within analysis bounds).")
         } else if (sessionsProcessedInThisSlice > 0) {
             LOG.info("Finished processing $sessionsProcessedInThisSlice sleep session(s) for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
         }
@@ -207,7 +192,7 @@ internal object SleepSyncer : HealthConnectSyncer {
         return true
     }
 
-    private fun isSleepActivityKind(kind: ActivityKind): Boolean {
+    private fun isSleepActivityKind(kind: ActivityKind): Boolean { // This function is not used anymore after refactoring
         return kind == ActivityKind.DEEP_SLEEP ||
                 kind == ActivityKind.LIGHT_SLEEP ||
                 kind == ActivityKind.REM_SLEEP ||

@@ -46,7 +46,7 @@ internal object Spo2Syncer : HealthConnectSyncer {
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
-        val deviceName = gbDevice.name // For logging consistency
+        val deviceName = gbDevice.aliasOrName // For logging consistency
 
         // 1. Permission Check
         if (HealthPermission.getWritePermission(OxygenSaturationRecord::class) !in grantedPermissions) {

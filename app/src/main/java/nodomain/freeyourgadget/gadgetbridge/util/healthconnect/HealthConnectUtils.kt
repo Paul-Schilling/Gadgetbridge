@@ -192,7 +192,7 @@ class HealthConnectUtils {
                     LOG.info(
                         "Skipping sync for HealthConnectDataType '{}' on device {}: None of the required Health Connect permissions are granted. Needed: {}, Have: {}",
                         dataType.name,
-                        gbDevice.name,
+                        gbDevice.aliasOrName,
                         permsNeededForThisDataType,
                         grantedPermissions.intersect(permsNeededForThisDataType)
                     )
@@ -215,33 +215,33 @@ class HealthConnectUtils {
                             Instant.ofEpochSecond(syncState.lastSyncTimestamp)
                         } else {
                             getFirstSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: run {
-                                LOG.info("No starting point for sync for {} on device {}. Skipping.", dataType.name, gbDevice.name)
+                                LOG.info("No starting point for sync for {} on device {}. Skipping.", dataType.name, gbDevice.aliasOrName)
                                 return@withDbLock null
                             }
                         }
                         val endTs = getLastSampleTimestamp(deviceCoordinator, gbDevice, db, dataType) ?: run {
-                            LOG.info("No ending point for sync for {} on device {}. Skipping.", dataType.name, gbDevice.name)
+                            LOG.info("No ending point for sync for {} on device {}. Skipping.", dataType.name, gbDevice.aliasOrName)
                             return@withDbLock null
                         }
                         Pair(startTs, endTs)
                     }
                 } catch (e: Exception) {
-                    LOG.error("Error during initial DBAccess for Health Connect for device {} and data type {}", gbDevice.name, dataType, e)
+                    LOG.error("Error during initial DBAccess for Health Connect for device {} and data type {}", gbDevice.aliasOrName, dataType, e)
                     overallSyncSuccessForAll = false
                     continue@dataTypeLoop
                 } ?: run {
-                    LOG.info("Data sync range (start/end) not determined for {} on device {}. Skipping.", dataType.name, gbDevice.name)
+                    LOG.info("Data sync range (start/end) not determined for {} on device {}. Skipping.", dataType.name, gbDevice.aliasOrName)
                     continue@dataTypeLoop
                 }
                 
                 timestampToPersistForThisDataType = currentDataTypeStartTsFromDb
 
                 if (currentDataTypeEndTsFromDb.isBefore(currentDataTypeStartTsFromDb) || currentDataTypeEndTsFromDb == currentDataTypeStartTsFromDb) {
-                    LOG.info("No new data to sync for device {} and data type {}. Start: {}, End: {}", gbDevice.name, dataType.name, currentDataTypeStartTsFromDb, currentDataTypeEndTsFromDb)
+                    LOG.info("No new data to sync for device {} and data type {}. Start: {}, End: {}", gbDevice.aliasOrName, dataType.name, currentDataTypeStartTsFromDb, currentDataTypeEndTsFromDb)
                     continue@dataTypeLoop
                 }
 
-                LOG.info("Proceeding to sync for {}. Overall sync range for {}({}): {} to {}", dataType.name, gbDevice.name, dataType.name, currentDataTypeStartTsFromDb, currentDataTypeEndTsFromDb)
+                LOG.info("Proceeding to sync for {}. Overall sync range for {}({}): {} to {}", dataType.name, gbDevice.aliasOrName, dataType.name, currentDataTypeStartTsFromDb, currentDataTypeEndTsFromDb)
 
                 val metadata = when (dataType) {
                     HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY -> Metadata.activelyRecorded(device)
@@ -256,10 +256,10 @@ class HealthConnectUtils {
                         currentSliceEndTs = currentDataTypeEndTsFromDb
                     }
                     if (!currentSliceEndTs.isAfter(currentSliceStartTs)) {
-                        LOG.warn("Skipping sync slice for {}({}) as start and end are not distinct: {} to {}", gbDevice.name, dataType.name, currentSliceStartTs, currentSliceEndTs)
+                        LOG.warn("Skipping sync slice for {}({}) as start and end are not distinct: {} to {}", gbDevice.aliasOrName, dataType.name, currentSliceStartTs, currentSliceEndTs)
                         break 
                     }
-                    LOG.info("Processing slice for {}({}): {} to {}", gbDevice.name, dataType.name, currentSliceStartTs, currentSliceEndTs)
+                    LOG.info("Processing slice for {}({}): {} to {}", gbDevice.aliasOrName, dataType.name, currentSliceStartTs, currentSliceEndTs)
                     val summary = "Syncing ${gbDevice.aliasOrName} ${dataType.name}: " +
                             DateTimeFormatter.ISO_LOCAL_DATE_TIME.withZone(ZoneId.systemDefault()).format(currentSliceStartTs) +
                             " to " +
@@ -268,7 +268,7 @@ class HealthConnectUtils {
                     updateSyncStatus(summary, true, summaryCallback, mainHandler)
 
                     val queryStartTs = currentSliceStartTs.minusSeconds(lookBackInSeconds)
-                    LOG.info("Querying Gadgetbridge DB for {}({}) from {} to {}", gbDevice.name, dataType.name, queryStartTs, currentSliceEndTs)
+                    LOG.info("Querying Gadgetbridge DB for {}({}) from {} to {}", gbDevice.aliasOrName, dataType.name, queryStartTs, currentSliceEndTs)
                     
                     // Fetch activityBasedSamples under their own lock if needed for the current dataType
                     val activityBasedSamples: List<ActivitySample>? = 
@@ -389,7 +389,7 @@ class HealthConnectUtils {
                         timestampToPersistForThisDataType = currentSliceEndTs
                         currentSliceStartTs = currentSliceEndTs
                     } else {
-                        LOG.warn("Failed to process slice for {}({}) from {} to {}. Will not process further slices for this data type in this run.", gbDevice.name, dataType.name, currentSliceStartTs, currentSliceEndTs)
+                        LOG.warn("Failed to process slice for {}({}) from {} to {}. Will not process further slices for this data type in this run.", gbDevice.aliasOrName, dataType.name, currentSliceStartTs, currentSliceEndTs)
                         overallSyncSuccessForAll = false
                         break
                     }
@@ -405,11 +405,11 @@ class HealthConnectUtils {
                             timestampToPersistForThisDataType.epochSecond
                         )
 
-                        LOG.info("Updating Health Connect sync state for device {}, data type {} to timestamp: {}", gbDevice.name, dataType.name, timestampToPersistForThisDataType)
+                        LOG.info("Updating Health Connect sync state for device {}, data type {} to timestamp: {}", gbDevice.aliasOrName, dataType.name, timestampToPersistForThisDataType)
                         syncStateDao.insertOrReplace(syncState)
                     }
                 } catch (e: Exception) {
-                    LOG.error("Error updating Health Connect sync state for device {}, data type {}: {}", gbDevice.name, dataType.name, e.localizedMessage, e)
+                    LOG.error("Error updating Health Connect sync state for device {}, data type {}: {}", gbDevice.aliasOrName, dataType.name, e.localizedMessage, e)
                     overallSyncSuccessForAll = false
                 }
             } // End dataTypeLoop

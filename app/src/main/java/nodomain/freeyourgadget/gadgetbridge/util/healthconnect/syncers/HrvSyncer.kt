@@ -86,7 +86,7 @@ internal object HrvSyncer : HealthConnectSyncer {
         deviceSamples: List<ActivitySample>?, // Parameter is part of the interface, not used here
         context: Context? // Parameter is part of the interface, not used here
     ): Boolean {
-        val deviceName = gbDevice.name
+        val deviceName = gbDevice.aliasOrName
 
         if (HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class) !in grantedPermissions) {
             LOG.info("Skipping HRV sync for device '$deviceName'; HeartRateVariabilityRmssdRecord permission not granted.")

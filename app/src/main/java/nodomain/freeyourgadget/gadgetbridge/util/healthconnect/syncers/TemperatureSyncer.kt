@@ -132,7 +132,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
         deviceSamples: List<ActivitySample>?,
         context: Context?
     ): Boolean {
-        val deviceName = gbDevice.name
+        val deviceName = gbDevice.aliasOrName
         val deviceAddress = gbDevice.address
 
         val canWriteBodyTemp = HealthPermission.getWritePermission(BodyTemperatureRecord::class) in grantedPermissions

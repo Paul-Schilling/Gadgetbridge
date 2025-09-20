@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtil
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import android.content.Context
 
 private val LOG = LoggerFactory.getLogger("StepsSyncer")
@@ -45,7 +46,7 @@ internal object StepsSyncer : HealthConnectSyncer {
     ): Boolean {
         require(deviceSamples != null) { "deviceSamples must be provided for StepsSyncer." }
 
-        val deviceName = gbDevice.name
+        val deviceName = gbDevice.aliasOrName
 
         // 1. Permission Check
         if (HealthPermission.getWritePermission(StepsRecord::class) !in grantedPermissions) {
@@ -56,29 +57,26 @@ internal object StepsSyncer : HealthConnectSyncer {
         // 2. Relevant Input Data Check
         val relevantSamples = deviceSamples.filter { it.steps > 0 }.sortedBy { it.timestamp }
 
-        if (relevantSamples.size < 2) {
-            LOG.info("Not enough relevant step samples (<2) for device '$deviceName' in the provided deviceSamples for slice $sliceStartBoundary to $sliceEndBoundary. Count: ${relevantSamples.size}")
+        if (relevantSamples.isEmpty()) {
+            LOG.info("No relevant step samples (0) for device '$deviceName' in the provided deviceSamples for slice $sliceStartBoundary to $sliceEndBoundary. Count: ${relevantSamples.size}")
             return true
         }
 
         LOG.info("Processing ${relevantSamples.size} samples for steps for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
 
         val stepsRecordList = mutableListOf<Record>()
-        relevantSamples.windowed(2).forEach { (lastSample, currentSample) ->
-            val startTs = Instant.ofEpochSecond(lastSample.timestamp.toLong())
-            val endTs = Instant.ofEpochSecond(currentSample.timestamp.toLong())
+        relevantSamples.forEach { currentSample ->
+            val stepsInMinute = currentSample.steps.toLong()
+            // steps > 0 is already guaranteed by the filter on relevantSamples, but an explicit check here is fine.
+            if (stepsInMinute > 0) {
+                val endTs = Instant.ofEpochSecond(currentSample.timestamp.toLong())
+                val startTs = endTs.minus(1, ChronoUnit.MINUTES)
 
-            if (endTs.isAfter(startTs)) {
-                val stepDelta = (currentSample.steps - lastSample.steps).toLong()
-                if (stepDelta > 0) {
-                    // Ensure the record's interval [startTs, endTs) overlaps with the slice [sliceStartBoundary, sliceEndBoundary)
-                    if (endTs.isAfter(sliceStartBoundary) && startTs.isBefore(sliceEndBoundary)) {
-                        stepsRecordList.add(StepsRecord(startTs, offset, endTs, offset, stepDelta, metadata))
-                    } else {
-                        LOG.debug("Skipping step delta for device '$deviceName' from $startTs to $endTs as its interval is outside the slice $sliceStartBoundary - $sliceEndBoundary.")
-                    }
-                } else if (stepDelta < 0) {
-                    LOG.warn("Negative step delta encountered for device '$deviceName' between $startTs and $endTs. Steps went from ${lastSample.steps} to ${currentSample.steps}. Skipping this delta.")
+                // Ensure the record's interval [startTs, endTs) overlaps with the slice [sliceStartBoundary, sliceEndBoundary)
+                if (endTs.isAfter(sliceStartBoundary) && startTs.isBefore(sliceEndBoundary)) {
+                    stepsRecordList.add(StepsRecord(startTs, offset, endTs, offset, stepsInMinute, metadata))
+                } else {
+                    LOG.debug("Skipping steps for device '$deviceName' for sample at $endTs (interval $startTs to $endTs) as its interval is outside the slice $sliceStartBoundary - $sliceEndBoundary.")
                 }
             }
         }
