@@ -4339,7 +4339,9 @@
     <string name="pref_health_connect_sync_interval">Sync Interval</string>
     <string name="pref_health_connect_sync_interval_summary">Sync interval in minutes. The minimum is 15 minutes. Set to 0 to disable automatic syncing.</string>
     <string name="pref_health_connect_sync_on_event_summary_short">Manual sync only.</string>
+    <string name="health_connect_invalid_interval">Invalid interval</string>
     <string name="health_connect_minutes_short">min.</string>
+    <string name="health_connect_settings_open_error">Could not open Health Connect\'s settings screen. Please try opening the Health Connect app manually.</string>
     <string name="pref_health_connect_sync_autofetch_notice">For background sync to work reliably, please also configure Settings → Automations → Auto fetch activity data to a value equal to or shorter than the Health Connect sync interval.</string>
     <string name="pref_health_connect_sync_on_event_title">Sync after device sync</string>
     <string name="pref_health_connect_sync_on_event_summary">Sync to Health Connect after a selected device has finished syncing its activity data.</string>
