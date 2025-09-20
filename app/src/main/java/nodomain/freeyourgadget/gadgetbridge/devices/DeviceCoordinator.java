@@ -85,7 +85,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.ServiceDeviceSupport;
 public interface DeviceCoordinator {
     String EXTRA_DEVICE_CANDIDATE = "nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate.EXTRA_DEVICE_CANDIDATE";
     String EXTRA_DEVICE_ALL_CANDIDATES =
-        "nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate.EXTRA_DEVICE_ALL_CANDIDATES";
+            "nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate.EXTRA_DEVICE_ALL_CANDIDATES";
     /**
      * Do not attempt to bond after discovery.
      */
@@ -131,6 +131,18 @@ public interface DeviceCoordinator {
         public boolean usesBluetoothClassic(){
             return usesBluetoothClassic;
         }
+    }
+
+    enum DeviceKind {
+        UNKNOWN,
+        WATCH,
+        PHONE,
+        SCALE,
+        RING,
+        HEAD_MOUNTED,
+        FITNESS_BAND,
+        CHEST_STRAP,
+        SMART_DISPLAY
     }
 
     /**
@@ -688,7 +700,7 @@ public interface DeviceCoordinator {
     boolean supportsWeather(@NonNull GBDevice device);
 
     /**
-     * Indicates whether the device supports being found by vibrating, 
+     * Indicates whether the device supports being found by vibrating,
      * making some sound or lighting up
      */
     boolean supportsFindDevice(@NonNull GBDevice device);
@@ -905,4 +917,6 @@ public interface DeviceCoordinator {
     String getAuthHelp();
 
     List<DeviceCardAction> getCustomActions();
+
+    DeviceKind getDeviceKind();
 }

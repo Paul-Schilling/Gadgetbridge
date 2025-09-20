@@ -642,7 +642,11 @@ public class UltrahumanDeviceSupport extends AbstractBTLESingleDeviceSupport {
         if (temperatureMax != 0.0f || temperatureMin != 0.0f) {
             float temperature = (temperatureMax + temperatureMin) / 2.0f;
             GenericTemperatureSampleProvider provider = new GenericTemperatureSampleProvider(device, session);
-            GenericTemperatureSample sample = new GenericTemperatureSample(timestampTemp * 1000L, deviceId, userId, temperature, 0);
+            GenericTemperatureSample sample = new GenericTemperatureSample();
+            sample.setTimestamp(timestampTemp * 1000L);
+            sample.setDeviceId(deviceId);
+            sample.setUserId(userId);
+            sample.setTemperature(temperature);
             provider.addSample(sample);
         }
 

@@ -1548,7 +1548,6 @@ public class HuaweiSupportProvider {
                                             HuaweiTemperatureSample sample = new HuaweiTemperatureSample();
                                             sample.setTimestamp(timestamp);
                                             sample.setLastTimestamp(lastTime);
-                                            sample.setTemperatureType(0);
                                             sample.setTemperature((float) skinTemperature);
                                             temperatureSamples.add(sample);
                                         }
