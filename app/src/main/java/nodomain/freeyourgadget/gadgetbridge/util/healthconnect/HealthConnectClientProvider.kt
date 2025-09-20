@@ -17,10 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
 import android.content.Context
-import android.widget.Toast
 import androidx.health.connect.client.HealthConnectClient
-import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.util.GB
 import org.slf4j.LoggerFactory
 
 object HealthConnectClientProvider {
@@ -31,16 +28,9 @@ object HealthConnectClientProvider {
         if (context == null) return null
         return when (HealthConnectClient.getSdkStatus(context)) {
             HealthConnectClient.SDK_UNAVAILABLE -> {
-                GB.toast(
-                    context,
-                    R.string.health_connect_unsupported,
-                    Toast.LENGTH_LONG,
-                    GB.ERROR
-                )
                 null
             }
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
-                GB.toast(context, R.string.health_connect_update_required, Toast.LENGTH_LONG, GB.ERROR)
                 null
             }
             else -> HealthConnectClient.getOrCreate(context)
